@@ -1,4 +1,4 @@
-const CACHE_NAME = 'breach-protocol-pwa-v1';
+const CACHE_NAME = 'breach-protocol-pwa-v2';
 const ASSETS = [
   './',
   './index.html',

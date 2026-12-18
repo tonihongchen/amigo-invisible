@@ -234,10 +234,41 @@
       border-right: none;
     }
 
+    .diff-btn {
+      white-space: nowrap;
+    }
+
     .diff-btn.active {
       background: var(--neon);
       color: #0b0d11;
       font-weight: 700;
+    }
+
+    .diff-btn.diff-infernal {
+      color: #ff8fa3;
+      letter-spacing: 0.08em;
+    }
+
+    .diff-btn.diff-infernal:hover:not(:disabled) {
+      background: rgba(255, 59, 92, 0.16);
+      border-color: transparent;
+      color: #ff3b5c;
+    }
+
+    .diff-btn.diff-infernal.active {
+      background: var(--red);
+      color: #1a0508;
+      box-shadow: inset 0 0 12px rgba(255, 214, 220, 0.45);
+    }
+
+    .diff-group:has(.diff-infernal.active) {
+      border-color: rgba(255, 59, 92, 0.7);
+      box-shadow: 0 0 14px rgba(255, 59, 92, 0.28);
+    }
+
+    .app.is-infernal .matrix-wrapper {
+      border-color: rgba(255, 59, 92, 0.45);
+      box-shadow: inset 0 0 18px rgba(255, 59, 92, 0.08);
     }
 
     .btn-hint {
@@ -375,6 +406,15 @@
       box-shadow: inset 0 0 8px rgba(212, 240, 52, 0.15);
     }
 
+    .buffer-slots.is-tight {
+      gap: 3px;
+    }
+
+    .buffer-slots.is-tight .buffer-slot {
+      font-size: 0.66rem;
+      letter-spacing: 0;
+    }
+
     .buffer-slot.filled {
       border-style: solid;
       border-color: var(--neon);
@@ -441,14 +481,21 @@
       align-items: center;
       justify-content: center;
       flex: 1;
+      width: 100%;
+      max-width: 100%;
     }
 
     .matrix-wrapper {
       position: relative;
       display: inline-block;
+      max-width: 100%;
       padding: 8px;
       border: 1px solid rgba(212, 240, 52, 0.16);
       background: rgba(8, 10, 14, 0.72);
+    }
+
+    .matrix-wrapper.grid-dense {
+      padding: 4px;
     }
 
     .matrix-grid {
@@ -580,6 +627,20 @@
     .matrix-cell.shake {
       animation: cellShake 0.25s ease;
       border-color: var(--red) !important;
+    }
+
+    .matrix-grid.grid-dense .matrix-cell {
+      font-size: clamp(0.62rem, 2.6vw, 0.92rem);
+      letter-spacing: 0.01em;
+    }
+
+    .matrix-grid.grid-dense .step-badge {
+      font-size: 0.46rem;
+    }
+
+    .matrix-grid.grid-dense .matrix-cell.hint-target::after {
+      font-size: 0.42rem;
+      padding: 0 3px;
     }
 
     .matrix-footer {
@@ -967,6 +1028,12 @@
       }
 
       .diff-btn {
+        padding: 6px 6px;
+        letter-spacing: 0.04em;
+      }
+
+      .diff-btn.diff-infernal {
+        letter-spacing: 0.05em;
         padding: 6px 7px;
       }
 
@@ -1005,7 +1072,7 @@
   </style>
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="app">
     <!-- Toolbar + Dedication -->
     <header class="toolbar">
       <div class="brand-col">
@@ -1014,7 +1081,7 @@
           <span>BREACH PROTOCOL</span>
         </div>
         <div class="dedication-tag">
-          ENLACE DEDICADO PARA <strong id="dedication-header">[NOMBRE DEL COMPAÑERO]</strong>
+          ENLACE DEDICADO PARA <strong id="dedication-header">VINCENS</strong>
         </div>
       </div>
 
@@ -1023,6 +1090,7 @@
           <button class="btn diff-btn" data-size="4">4×4</button>
           <button class="btn diff-btn active" data-size="5">5×5</button>
           <button class="btn diff-btn" data-size="6">6×6</button>
+          <button class="btn diff-btn diff-infernal" data-size="7" aria-label="Dificultad infernal, matriz 7 por 7">INFERNAL</button>
         </div>
         <button class="btn btn-hint" id="btn-hint">Pista</button>
         <button class="btn" id="btn-reset">Nuevo</button>
@@ -1052,7 +1120,7 @@
         <div class="chamfer-inner hud-card">
           <div class="hud-label-row">
             <span class="hud-label">BUFFER</span>
-            <span class="hud-meta"><span id="buffer-count">0</span> / 8</span>
+            <span class="hud-meta"><span id="buffer-count">0</span> / <span id="buffer-max">8</span></span>
           </div>
           <div class="buffer-slots" id="buffer-slots"></div>
         </div>
@@ -1142,14 +1210,23 @@
     (() => {
       'use strict';
 
-      // Personaliza aquí el nombre del compañero (o usa ?para=Nombre en la URL)
-      const DEDICATED_TO = '[NOMBRE DEL COMPAÑERO]';
+      // Dedicado a Vincens. ?para=Nombre sigue pudiendo cambiar el destinatario.
+      const DEDICATED_TO = 'Vincens';
       const urlName = new URLSearchParams(window.location.search).get('para');
       const PLAYER_NAME = (urlName && urlName.trim()) ? urlName.trim() : DEDICATED_TO;
 
       const HEX_POOL = ['1C', '55', 'BD', 'E9', '7A'];
-      const BUFFER_SIZE = 8;
-      const TOTAL_TIME = 60.0;
+      const INFERNAL_HEX = ['1C', '55', 'BD', 'E9', '7A', 'FF', 'C4'];
+      const RULES = {
+        4: { buffer: 8, time: 60, hex: HEX_POOL },
+        5: { buffer: 8, time: 60, hex: HEX_POOL },
+        6: { buffer: 8, time: 60, hex: HEX_POOL },
+        7: { buffer: 9, time: 38, hex: INFERNAL_HEX }
+      };
+
+      function rulesFor(size) {
+        return RULES[size] || RULES[5];
+      }
 
       const DAEMON_CATALOG = [
         { name: 'DATAMINE_V1', desc: 'Extrae eurodólares del subnodo' },
@@ -1178,15 +1255,24 @@
           this.master = null;
           this.sfxGain = null;
           this.musicGain = null;
+          this.compressor = null;
+          this.makeup = null;
           this.noiseBuffer = null;
-          this.musicLevel = 0.42;
-          this.bpm = 105;
-          // Bajo en Re frigio: D, Eb, C, Bb, F. null = silencio.
+          this.musicLevel = 0.78;
+          this.bpm = 108;
+          // Bajo industrial en Re frigio (D2, Eb2, C2, Bb1, F2). null = silencio.
           this.bassPattern = [
             73.42, null, 73.42, 77.78,
             73.42, null, 65.41, null,
             58.27, null, 73.42, 77.78,
             87.31, 73.42, 77.78, null
+          ];
+          // Motivo / arpegio: D4 Eb4 F4 C4 A3 Bb3, en el rango que sí suena en altavoces.
+          this.leadPattern = [
+            293.66, 311.13, 293.66, 349.23,
+            311.13, 293.66, 233.08, 220.00,
+            293.66, 349.23, 311.13, 293.66,
+            261.63, 233.08, 220.00, 233.08
           ];
         }
 
@@ -1197,31 +1283,104 @@
               if (!AudioCtx) return null;
               this.ctx = new AudioCtx();
               this.buildBuses();
+              this.ctx.addEventListener('statechange', () => this.onStateChange());
             }
-            if (this.ctx.state === 'suspended') {
-              this.ctx.resume().catch(() => {});
-            }
+            // El gesto ya ocurrió. No hace falta que resume() haya terminado.
             this.unlocked = true;
+            if (this.ctx.state !== 'running') {
+              const pending = this.ctx.resume();
+              if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+            }
             return this.ctx;
           } catch (_) {
             return null;
           }
         }
 
-        ensureCtx() {
-          if (this.muted) return null;
-          return this.unlock();
+        onStateChange() {
+          if (!this.ctx) return;
+          if (this.ctx.state === 'running') {
+            this.unlocked = true;
+            if (!this.muted && !this.hidden) this.startMusic();
+            return;
+          }
+          // suspended / interrupted: no dejes el cerrojo puesto o el próximo gesto no arranca.
+          if (!this.musicPlaying) return;
+          this.musicPlaying = false;
+          this.generation++;
+          if (this.scheduler) {
+            clearTimeout(this.scheduler);
+            this.scheduler = null;
+          }
+          try {
+            const now = this.ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(now);
+            this.musicGain.gain.setValueAtTime(0, now);
+          } catch (_) {}
+        }
+
+        whenRunning(fn) {
+          if (this.muted) return;
+          const ctx = this.unlock();
+          if (!ctx) return;
+          const run = () => {
+            if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+            try { fn(this.ctx); } catch (_) {}
+          };
+          if (ctx.state === 'running') {
+            run();
+            return;
+          }
+          const pending = ctx.resume();
+          if (pending && typeof pending.then === 'function') pending.then(run).catch(() => {});
+        }
+
+        createSaturation(drive) {
+          const amount = drive || 1.8;
+          const n = 2048;
+          const curve = new Float32Array(n);
+          const norm = Math.tanh(amount);
+          for (let i = 0; i < n; i++) {
+            const x = (i / (n - 1)) * 2 - 1;
+            curve[i] = Math.tanh(x * amount) / norm;
+          }
+          const shaper = this.ctx.createWaveShaper();
+          shaper.curve = curve;
+          try { shaper.oversample = '2x'; } catch (_) {}
+          return shaper;
         }
 
         buildBuses() {
           if (this.master || !this.ctx) return;
           const ctx = this.ctx;
+          const now = ctx.currentTime;
+
+          this.compressor = ctx.createDynamicsCompressor();
+          this.compressor.threshold.setValueAtTime(-20, now);
+          this.compressor.knee.setValueAtTime(12, now);
+          this.compressor.ratio.setValueAtTime(4, now);
+          this.compressor.attack.setValueAtTime(0.003, now);
+          this.compressor.release.setValueAtTime(0.16, now);
+
+          this.makeup = ctx.createGain();
+          this.makeup.gain.setValueAtTime(1.12, now);
+          this.limiter = this.createSaturation(1.45);
+
+          const rumble = ctx.createBiquadFilter();
+          rumble.type = 'highpass';
+          rumble.frequency.setValueAtTime(48, now);
+          rumble.Q.setValueAtTime(0.7, now);
+
           this.master = ctx.createGain();
           this.master.gain.value = 1;
-          this.master.connect(ctx.destination);
+          this.master.connect(rumble);
+          rumble.connect(this.compressor);
+          this.compressor.connect(this.makeup);
+          this.makeup.connect(this.limiter);
+          this.limiter.connect(ctx.destination);
 
           this.sfxGain = ctx.createGain();
-          this.sfxGain.gain.value = 1;
+          this.sfxGain.gain.value = 1.15;
           this.sfxGain.connect(this.master);
 
           this.musicGain = ctx.createGain();
@@ -1246,7 +1405,9 @@
             this.stopMusic(0.2);
             return;
           }
-          this.fadeParam(this.sfxGain.gain, 1, 0.1);
+          const now = this.ctx.currentTime;
+          this.sfxGain.gain.cancelScheduledValues(now);
+          this.sfxGain.gain.setValueAtTime(1.15, now);
           if (!this.hidden) this.startMusic();
         }
 
@@ -1257,32 +1418,56 @@
             this.stopMusic(0.22);
             return;
           }
-          if (this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-          }
           if (!this.muted) this.startMusic();
         }
 
         armFromGesture(event) {
+          if (event && event.repeat) return;
+          // resume() tiene que llamarse en el mismo turno del gesto (click/touchend/keydown).
           this.unlock();
           const soundBtn = event && event.target && event.target.closest
             ? event.target.closest('#btn-sound')
             : null;
-          if (soundBtn && !this.muted) return;
+          // #btn-sound alterna mute en su propio click; no lo pises desde el documento.
+          if (soundBtn) return;
           if (!this.muted && !this.hidden) this.startMusic();
         }
 
         startMusic() {
-          if (this.muted || this.hidden || this.musicPlaying) return;
+          if (this.muted || this.hidden) return;
           const ctx = this.unlock();
           if (!ctx || !this.musicGain) return;
-          this.musicPlaying = true;
-          const gen = ++this.generation;
-          this.step = 0;
-          this.nextNoteTime = ctx.currentTime + 0.06;
-          this.startPad();
-          this.fadeParam(this.musicGain.gain, this.musicLevel, 0.45);
-          this.pump(gen);
+          const begin = () => {
+            if (this.muted || this.hidden || !this.ctx || !this.musicGain) return;
+            if (this.ctx.state !== 'running') return;
+            this.unlocked = true;
+            if (!this.musicPlaying || !this.scheduler) {
+              this.musicPlaying = true;
+              const gen = ++this.generation;
+              this.step = 0;
+              this.nextNoteTime = this.ctx.currentTime + 0.05;
+              this.startPad();
+              this.pump(gen);
+            } else {
+              const now = this.ctx.currentTime;
+              if (this.nextNoteTime < now - 0.02 || this.nextNoteTime > now + 1.5) {
+                this.nextNoteTime = now + 0.05;
+              }
+            }
+            this.fadeParam(this.musicGain.gain, this.musicLevel, 0.35);
+          };
+          if (ctx.state === 'running') {
+            begin();
+            return;
+          }
+          // No marques musicPlaying mientras el contexto sigue suspended: Firefox
+          // ignora resume() en pointerdown y un cerrojo aquí deja la música muerta.
+          const pending = ctx.resume();
+          if (ctx.state === 'running') {
+            begin();
+            return;
+          }
+          if (pending && typeof pending.then === 'function') pending.then(begin).catch(() => {});
         }
 
         stopMusic(fadeSec = 0.2) {
@@ -1303,13 +1488,22 @@
           const eighth = 60 / this.bpm / 2;
           const tick = () => {
             if (gen !== this.generation || !this.musicPlaying || !this.ctx) return;
+            if (this.ctx.state !== 'running') {
+              this.scheduler = null;
+              return;
+            }
+            if (this.nextNoteTime < this.ctx.currentTime - 0.05) {
+              this.nextNoteTime = this.ctx.currentTime + 0.05;
+            }
             const horizon = this.ctx.currentTime + 0.45;
-            while (this.nextNoteTime < horizon) {
+            let guard = 0;
+            while (this.nextNoteTime < horizon && guard < 8) {
               try {
                 this.scheduleStep(this.nextNoteTime, this.step % this.bassPattern.length);
               } catch (_) {}
               this.step++;
               this.nextNoteTime += eighth;
+              guard++;
             }
             this.scheduler = setTimeout(tick, 40);
           };
@@ -1317,98 +1511,253 @@
         }
 
         scheduleStep(time, step) {
+          const eighth = 60 / this.bpm / 2;
+          const sixteenth = eighth / 2;
           const freq = this.bassPattern[step];
           if (freq) {
-            const eighth = 60 / this.bpm / 2;
             const next = this.bassPattern[(step + 1) % this.bassPattern.length];
-            this.playBass(time, freq, next ? eighth * 0.9 : eighth * 1.65);
+            this.playBass(time, freq, next ? eighth * 0.88 : eighth * 1.45);
           }
-          if (step % 4 === 0) this.playThump(time);
-          this.playTick(time, step % 2 === 1);
+          const lead = this.leadPattern[step % this.leadPattern.length];
+          if (lead) this.playLead(time, lead, eighth * 0.72);
+          if (step % 4 === 0) this.playKick(time);
+          if (step % 4 === 2) this.playSnare(time);
+          this.playHat(time, step % 2 === 1);
+          this.playHat(time + sixteenth, false);
         }
 
         playBass(time, freq, dur) {
           const ctx = this.ctx;
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.Q.setValueAtTime(7.5, time);
-          filter.frequency.setValueAtTime(120, time);
-          filter.frequency.exponentialRampToValueAtTime(680, time + 0.035);
-          filter.frequency.exponentialRampToValueAtTime(140, time + dur);
+          filter.Q.setValueAtTime(3.4, time);
+          filter.frequency.setValueAtTime(180, time);
+          filter.frequency.exponentialRampToValueAtTime(1800, time + 0.055);
+          filter.frequency.exponentialRampToValueAtTime(720, time + Math.max(0.16, dur * 0.85));
+
+          const shaper = this.createSaturation(2.15);
+          const sawGain = ctx.createGain();
+          sawGain.gain.setValueAtTime(0.0001, time);
+          sawGain.gain.exponentialRampToValueAtTime(0.26, time + 0.01);
+          sawGain.gain.exponentialRampToValueAtTime(0.14, time + 0.08);
+          sawGain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+          const sawA = ctx.createOscillator();
+          sawA.type = 'sawtooth';
+          sawA.frequency.setValueAtTime(freq, time);
+          sawA.detune.setValueAtTime(-18, time);
+          const sawB = ctx.createOscillator();
+          sawB.type = 'sawtooth';
+          sawB.frequency.setValueAtTime(freq, time);
+          sawB.detune.setValueAtTime(18, time);
+          sawA.connect(sawGain);
+          sawB.connect(sawGain);
+          sawGain.connect(shaper);
+          shaper.connect(filter);
+
+          const trim = ctx.createGain();
+          trim.gain.setValueAtTime(0.62, time);
+          filter.connect(trim);
+          trim.connect(this.musicGain);
+
+          const sub = ctx.createOscillator();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(freq, time);
+          const subGain = ctx.createGain();
+          subGain.gain.setValueAtTime(0.0001, time);
+          subGain.gain.exponentialRampToValueAtTime(0.08, time + 0.012);
+          subGain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+          sub.connect(subGain);
+          subGain.connect(this.musicGain);
+
+          // Octava media para que la línea se oiga en portátiles y móviles.
+          const body = ctx.createOscillator();
+          body.type = 'triangle';
+          body.frequency.setValueAtTime(freq * 2, time);
+          const bodyGain = ctx.createGain();
+          bodyGain.gain.setValueAtTime(0.0001, time);
+          bodyGain.gain.exponentialRampToValueAtTime(0.18, time + 0.01);
+          bodyGain.gain.exponentialRampToValueAtTime(0.0001, time + dur * 0.9);
+          body.connect(bodyGain);
+          bodyGain.connect(this.musicGain);
+
+          this.startVoice(
+            [sawA, sawB, sub, body],
+            [filter, shaper, sawGain, trim, subGain, bodyGain],
+            time,
+            dur + 0.04
+          );
+        }
+
+        playLead(time, freq, dur) {
+          const ctx = this.ctx;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.Q.setValueAtTime(4.8, time);
+          const open = Math.min(2200, Math.max(980, freq * 4.8));
+          const close = Math.max(480, freq * 1.7);
+          filter.frequency.setValueAtTime(Math.max(200, close * 0.7), time);
+          filter.frequency.exponentialRampToValueAtTime(open, time + 0.028);
+          filter.frequency.exponentialRampToValueAtTime(close, time + dur);
+
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, time);
+          env.gain.exponentialRampToValueAtTime(0.32, time + 0.01);
+          env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
           const saw = ctx.createOscillator();
           saw.type = 'sawtooth';
           saw.frequency.setValueAtTime(freq, time);
-          const sawGain = ctx.createGain();
-          sawGain.gain.setValueAtTime(0.0001, time);
-          sawGain.gain.exponentialRampToValueAtTime(0.055, time + 0.018);
-          sawGain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-          saw.connect(sawGain);
-          sawGain.connect(filter);
+          saw.detune.setValueAtTime(-8, time);
+          const square = ctx.createOscillator();
+          square.type = 'square';
+          square.frequency.setValueAtTime(freq, time);
+          square.detune.setValueAtTime(9, time);
+          const octave = ctx.createOscillator();
+          octave.type = 'sawtooth';
+          octave.frequency.setValueAtTime(freq * 2, time);
+          octave.detune.setValueAtTime(6, time);
+          const octaveGain = ctx.createGain();
+          octaveGain.gain.setValueAtTime(freq < 280 ? 0.72 : 0.34, time);
 
-          const sub = ctx.createOscillator();
-          sub.type = 'sine';
-          sub.frequency.setValueAtTime(freq / 2, time);
-          const subGain = ctx.createGain();
-          subGain.gain.setValueAtTime(0.0001, time);
-          subGain.gain.exponentialRampToValueAtTime(0.16, time + 0.02);
-          subGain.gain.exponentialRampToValueAtTime(0.0001, time + dur * 1.05);
-          sub.connect(subGain);
+          saw.connect(env);
+          square.connect(env);
+          octave.connect(octaveGain);
+          octaveGain.connect(env);
 
-          filter.connect(this.musicGain);
-          subGain.connect(this.musicGain);
-          this.startVoice([saw, sub], [filter, sawGain, subGain], time, dur + 0.04);
+          const shaper = this.createSaturation(1.55);
+          env.connect(shaper);
+          shaper.connect(filter);
+          const out = ctx.createGain();
+          out.gain.setValueAtTime(0.95, time);
+          filter.connect(out);
+          out.connect(this.musicGain);
+
+          this.startVoice(
+            [saw, square, octave],
+            [env, octaveGain, shaper, filter, out],
+            time,
+            dur + 0.03
+          );
         }
 
-        playThump(time) {
+        playKick(time) {
           const ctx = this.ctx;
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(96, time);
-          osc.frequency.exponentialRampToValueAtTime(36, time + 0.15);
-          const gain = ctx.createGain();
-          gain.gain.setValueAtTime(0.0001, time);
-          gain.gain.exponentialRampToValueAtTime(0.11, time + 0.008);
-          gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.18);
-          osc.connect(gain);
-          gain.connect(this.musicGain);
-          this.startVoice([osc], [gain], time, 0.2);
+          const body = ctx.createOscillator();
+          body.type = 'sine';
+          body.frequency.setValueAtTime(148, time);
+          body.frequency.exponentialRampToValueAtTime(68, time + 0.09);
+          const bodyGain = ctx.createGain();
+          bodyGain.gain.setValueAtTime(0.0001, time);
+          bodyGain.gain.exponentialRampToValueAtTime(0.36, time + 0.004);
+          bodyGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.2);
+
+          const punch = ctx.createOscillator();
+          punch.type = 'sine';
+          punch.frequency.setValueAtTime(248, time);
+          punch.frequency.exponentialRampToValueAtTime(110, time + 0.04);
+          const punchGain = ctx.createGain();
+          punchGain.gain.setValueAtTime(0.0001, time);
+          punchGain.gain.exponentialRampToValueAtTime(0.2, time + 0.004);
+          punchGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
+
+          const click = ctx.createOscillator();
+          click.type = 'square';
+          click.frequency.setValueAtTime(2100, time);
+          click.frequency.exponentialRampToValueAtTime(420, time + 0.016);
+          const clickFilter = ctx.createBiquadFilter();
+          clickFilter.type = 'highpass';
+          clickFilter.frequency.setValueAtTime(650, time);
+          const clickGain = ctx.createGain();
+          clickGain.gain.setValueAtTime(0.0001, time);
+          clickGain.gain.exponentialRampToValueAtTime(0.16, time + 0.002);
+          clickGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.024);
+          click.connect(clickFilter);
+          clickFilter.connect(clickGain);
+
+          body.connect(bodyGain);
+          punch.connect(punchGain);
+          bodyGain.connect(this.musicGain);
+          punchGain.connect(this.musicGain);
+          clickGain.connect(this.musicGain);
+          this.startVoice(
+            [body, punch, click],
+            [bodyGain, punchGain, clickGain, clickFilter],
+            time,
+            0.22
+          );
         }
 
-        playTick(time, accent) {
+        playSnare(time) {
+          const ctx = this.ctx;
+          const burst = (at, level, decay) => {
+            const src = ctx.createBufferSource();
+            src.buffer = this.ensureNoise();
+            const bp = ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(2100, at);
+            bp.Q.setValueAtTime(0.8, at);
+            const hp = ctx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.setValueAtTime(1100, at);
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, at);
+            gain.gain.exponentialRampToValueAtTime(level, at + 0.003);
+            gain.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+            src.connect(bp);
+            bp.connect(hp);
+            hp.connect(gain);
+            gain.connect(this.musicGain);
+            this.startVoice([src], [bp, hp, gain], at, decay + 0.02);
+          };
+          burst(time, 0.34, 0.13);
+          burst(time + 0.012, 0.22, 0.09);
+
+          [860, 1480, 2360].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, time);
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, time);
+            gain.gain.exponentialRampToValueAtTime(0.07 - i * 0.012, time + 0.003);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.08);
+            osc.connect(gain);
+            gain.connect(this.musicGain);
+            this.startVoice([osc], [gain], time, 0.1);
+          });
+        }
+
+        playHat(time, open) {
           const ctx = this.ctx;
           const src = ctx.createBufferSource();
           src.buffer = this.ensureNoise();
-          const bp = ctx.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.Q.setValueAtTime(accent ? 3.2 : 7, time);
-          bp.frequency.setValueAtTime(accent ? 2200 : 1400, time);
-          bp.frequency.exponentialRampToValueAtTime(620, time + 0.05);
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(open ? 4200 : 5600, time);
           const gain = ctx.createGain();
-          const peak = accent ? 0.028 : 0.011;
+          const peak = open ? 0.15 : 0.08;
+          const dur = open ? 0.085 : 0.034;
           gain.gain.setValueAtTime(0.0001, time);
-          gain.gain.exponentialRampToValueAtTime(peak, time + 0.004);
-          gain.gain.exponentialRampToValueAtTime(0.0001, time + (accent ? 0.07 : 0.032));
-          src.connect(bp);
-          bp.connect(gain);
+          gain.gain.exponentialRampToValueAtTime(peak, time + 0.002);
+          gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+          src.connect(hp);
+          hp.connect(gain);
           gain.connect(this.musicGain);
-          const nodes = [src];
-          const extras = [bp, gain];
-          if (accent) {
-            const blip = ctx.createOscillator();
-            blip.type = 'square';
-            blip.frequency.setValueAtTime(1760, time);
-            blip.frequency.exponentialRampToValueAtTime(880, time + 0.028);
-            const blipGain = ctx.createGain();
-            blipGain.gain.setValueAtTime(0.0001, time);
-            blipGain.gain.exponentialRampToValueAtTime(0.01, time + 0.003);
-            blipGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.04);
-            blip.connect(blipGain);
-            blipGain.connect(this.musicGain);
-            nodes.push(blip);
-            extras.push(blipGain);
-          }
-          this.startVoice(nodes, extras, time, accent ? 0.08 : 0.05);
+
+          const tick = ctx.createOscillator();
+          tick.type = 'square';
+          tick.frequency.setValueAtTime(open ? 3100 : 4600, time);
+          const tickHp = ctx.createBiquadFilter();
+          tickHp.type = 'highpass';
+          tickHp.frequency.setValueAtTime(2200, time);
+          const tickGain = ctx.createGain();
+          tickGain.gain.setValueAtTime(0.0001, time);
+          tickGain.gain.exponentialRampToValueAtTime(open ? 0.04 : 0.022, time + 0.002);
+          tickGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.02);
+          tick.connect(tickHp);
+          tickHp.connect(tickGain);
+          tickGain.connect(this.musicGain);
+          this.startVoice([src, tick], [hp, gain, tickHp, tickGain], time, dur + 0.02);
         }
 
         startPad() {
@@ -1417,19 +1766,19 @@
           const now = ctx.currentTime;
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(240, now);
-          filter.Q.setValueAtTime(0.55, now);
+          filter.frequency.setValueAtTime(1100, now);
+          filter.Q.setValueAtTime(0.65, now);
 
           const gain = ctx.createGain();
           gain.gain.setValueAtTime(0.0001, now);
-          gain.gain.exponentialRampToValueAtTime(0.05, now + 1.1);
+          gain.gain.exponentialRampToValueAtTime(0.16, now + 0.9);
 
           const tones = [
-            { freq: 146.83, type: 'triangle', level: 0.42 },
-            { freq: 174.61, type: 'triangle', level: 0.28 },
-            { freq: 220.0, type: 'sine', level: 0.22 },
-            { freq: 155.56, type: 'sine', level: 0.16 },
-            { freq: 36.71, type: 'sine', level: 0.55 }
+            { freq: 146.83, type: 'sawtooth', level: 0.2 },
+            { freq: 155.56, type: 'triangle', level: 0.14 },
+            { freq: 220.0, type: 'triangle', level: 0.16 },
+            { freq: 293.66, type: 'sine', level: 0.1 },
+            { freq: 73.42, type: 'sine', level: 0.07 }
           ];
           const oscs = tones.map((tone, i) => {
             const osc = ctx.createOscillator();
@@ -1448,7 +1797,7 @@
           lfo.type = 'sine';
           lfo.frequency.setValueAtTime(0.07, now);
           const lfoGain = ctx.createGain();
-          lfoGain.gain.setValueAtTime(36, now);
+          lfoGain.gain.setValueAtTime(180, now);
           lfo.connect(lfoGain);
           lfoGain.connect(filter.frequency);
           lfo.start(now);
@@ -1503,7 +1852,7 @@
         ensureNoise() {
           if (this.noiseBuffer) return this.noiseBuffer;
           const ctx = this.ctx;
-          const length = Math.floor(ctx.sampleRate * 0.2);
+          const length = Math.floor(ctx.sampleRate * 0.45);
           const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
           const data = buffer.getChannelData(0);
           for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
@@ -1512,110 +1861,121 @@
         }
 
         playClick() {
-          const ctx = this.ensureCtx();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(1150, now);
-          osc.frequency.exponentialRampToValueAtTime(420, now + 0.045);
-          gain.gain.setValueAtTime(0.11, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-          osc.connect(gain);
-          gain.connect(this.sfxGain);
-          osc.start(now);
-          osc.stop(now + 0.055);
+          this.whenRunning((ctx) => {
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(1480, now);
+            osc.frequency.exponentialRampToValueAtTime(640, now + 0.045);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+            osc.connect(gain);
+            gain.connect(this.sfxGain);
+            const spark = ctx.createOscillator();
+            const sparkGain = ctx.createGain();
+            spark.type = 'square';
+            spark.frequency.setValueAtTime(2920, now);
+            spark.frequency.exponentialRampToValueAtTime(1680, now + 0.03);
+            sparkGain.gain.setValueAtTime(0.055, now);
+            sparkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+            spark.connect(sparkGain);
+            sparkGain.connect(this.sfxGain);
+            osc.start(now);
+            spark.start(now);
+            osc.stop(now + 0.055);
+            spark.stop(now + 0.04);
+          });
         }
 
         playUpload() {
-          const ctx = this.ensureCtx();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          [660, 880, 1320].forEach((freq, idx) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'square';
-            const t = now + idx * 0.055;
-            osc.frequency.setValueAtTime(freq, t);
-            gain.gain.setValueAtTime(0.05, t);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-            osc.connect(gain);
-            gain.connect(this.sfxGain);
-            osc.start(t);
-            osc.stop(t + 0.13);
+          this.whenRunning((ctx) => {
+            const now = ctx.currentTime;
+            [660, 880, 1320].forEach((freq, idx) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'square';
+              const t = now + idx * 0.055;
+              osc.frequency.setValueAtTime(freq, t);
+              gain.gain.setValueAtTime(0.1, t);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+              osc.connect(gain);
+              gain.connect(this.sfxGain);
+              osc.start(t);
+              osc.stop(t + 0.13);
+            });
           });
         }
 
         playError() {
-          const ctx = this.ensureCtx();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(210, now);
-          osc.frequency.linearRampToValueAtTime(125, now + 0.12);
-          gain.gain.setValueAtTime(0.07, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-          osc.connect(gain);
-          gain.connect(this.sfxGain);
-          osc.start(now);
-          osc.stop(now + 0.14);
+          this.whenRunning((ctx) => {
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.linearRampToValueAtTime(140, now + 0.12);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(this.sfxGain);
+            osc.start(now);
+            osc.stop(now + 0.14);
+          });
         }
 
         playHint() {
-          const ctx = this.ensureCtx();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(980, now);
-          osc.frequency.exponentialRampToValueAtTime(1480, now + 0.1);
-          gain.gain.setValueAtTime(0.08, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-          osc.connect(gain);
-          gain.connect(this.sfxGain);
-          osc.start(now);
-          osc.stop(now + 0.15);
+          this.whenRunning((ctx) => {
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(980, now);
+            osc.frequency.exponentialRampToValueAtTime(1680, now + 0.1);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(gain);
+            gain.connect(this.sfxGain);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          });
         }
 
         playVictory() {
-          const ctx = this.ensureCtx();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'triangle';
-            const t = now + i * 0.07;
-            osc.frequency.setValueAtTime(freq, t);
-            gain.gain.setValueAtTime(0.09, t);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-            osc.connect(gain);
-            gain.connect(this.sfxGain);
-            osc.start(t);
-            osc.stop(t + 0.3);
+          this.whenRunning((ctx) => {
+            const now = ctx.currentTime;
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'triangle';
+              const t = now + i * 0.07;
+              osc.frequency.setValueAtTime(freq, t);
+              gain.gain.setValueAtTime(0.16, t);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+              osc.connect(gain);
+              gain.connect(this.sfxGain);
+              osc.start(t);
+              osc.stop(t + 0.3);
+            });
           });
         }
 
         playFail() {
-          const ctx = this.ensureCtx();
-          if (!ctx) return;
-          const now = ctx.currentTime;
-          [300, 220, 150].forEach((freq, i) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = 'sawtooth';
-            const t = now + i * 0.09;
-            osc.frequency.setValueAtTime(freq, t);
-            gain.gain.setValueAtTime(0.06, t);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-            osc.connect(gain);
-            gain.connect(this.sfxGain);
-            osc.start(t);
-            osc.stop(t + 0.19);
+          this.whenRunning((ctx) => {
+            const now = ctx.currentTime;
+            [320, 240, 168].forEach((freq, i) => {
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'sawtooth';
+              const t = now + i * 0.09;
+              osc.frequency.setValueAtTime(freq, t);
+              gain.gain.setValueAtTime(0.12, t);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+              osc.connect(gain);
+              gain.connect(this.sfxGain);
+              osc.start(t);
+              osc.stop(t + 0.19);
+            });
           });
         }
       }
@@ -1625,6 +1985,9 @@
       // --- State ---
       const state = {
         gridSize: 5,
+        bufferSize: 8,
+        totalTime: 60,
+        hexPool: HEX_POOL,
         matrix: [],
         sequences: [],
         solutionPath: [],
@@ -1633,7 +1996,7 @@
         usedSet: new Set(),
         activeType: 'row',
         activeIndex: 0,
-        timeRemaining: TOTAL_TIME,
+        timeRemaining: 60,
         timerRunning: false,
         rafId: null,
         lastFrameTime: 0,
@@ -1643,7 +2006,9 @@
       };
 
       const dom = {
+        app: document.getElementById('app'),
         dedicationHeader: document.getElementById('dedication-header'),
+        bufferMax: document.getElementById('buffer-max'),
         diffBtns: document.querySelectorAll('.diff-btn'),
         btnHint: document.getElementById('btn-hint'),
         btnReset: document.getElementById('btn-reset'),
@@ -1677,11 +2042,14 @@
         btnPlayAgain: document.getElementById('btn-play-again')
       };
 
-      dom.dedicationHeader.textContent = PLAYER_NAME;
+      dom.dedicationHeader.textContent = PLAYER_NAME.toUpperCase();
 
       // --- Helpers ---
       const randInt = (max) => Math.floor(Math.random() * max);
-      const randomHex = () => HEX_POOL[randInt(HEX_POOL.length)];
+      const randomHex = () => {
+        const pool = (state.hexPool && state.hexPool.length) ? state.hexPool : HEX_POOL;
+        return pool[randInt(pool.length)];
+      };
       const cellKey = (r, c) => `${r},${c}`;
 
       function shuffle(arr) {
@@ -1762,6 +2130,46 @@
         return null;
       }
 
+      function fallbackPath(N, length) {
+        const path = [];
+        const used = new Set();
+        let r = 0;
+        let c = 0;
+        path.push([r, c]);
+        used.add(cellKey(r, c));
+        let nextIsRow = false;
+        while (path.length < length) {
+          let placed = null;
+          if (nextIsRow) {
+            for (let nc = 0; nc < N; nc++) {
+              if (!used.has(cellKey(r, nc))) {
+                placed = [r, nc];
+                break;
+              }
+            }
+          } else {
+            for (let nr = 0; nr < N; nr++) {
+              if (!used.has(cellKey(nr, c))) {
+                placed = [nr, c];
+                break;
+              }
+            }
+          }
+          if (!placed) return null;
+          r = placed[0];
+          c = placed[1];
+          path.push(placed);
+          used.add(cellKey(r, c));
+          nextIsRow = !nextIsRow;
+        }
+        return path;
+      }
+
+      function sequencesAreDistinct(seqArrays) {
+        const keys = seqArrays.map((seq) => seq.join('-'));
+        return new Set(keys).size === seqArrays.length && seqArrays.every((seq) => new Set(seq).size >= 2);
+      }
+
       function buildSolvablePuzzle(N) {
         let templates;
         if (N === 4) {
@@ -1777,6 +2185,14 @@
             [[0, 2], [2, 5], [4, 7]],
             [[1, 3], [3, 6], [5, 8]]
           ];
+        } else if (N === 7) {
+          // 4 cadenas (3, 4, 4 y 5) encajadas en un buffer de 9: 0 o 1 movimiento de margen.
+          templates = [
+            [[0, 3], [2, 6], [4, 8], [3, 8]],
+            [[0, 3], [2, 6], [5, 9], [4, 9]],
+            [[0, 4], [3, 7], [5, 9], [4, 9]],
+            [[1, 4], [2, 6], [5, 9], [4, 9]]
+          ];
         } else {
           templates = [
             [[0, 2], [2, 5], [4, 8]],
@@ -1787,16 +2203,28 @@
 
         const tpl = templates[randInt(templates.length)];
         const pathLen = Math.max(...tpl.map(([, end]) => end));
-        const path = generateValidPath(N, pathLen);
+        const path = generateValidPath(N, pathLen) || fallbackPath(N, pathLen);
+        const pool = (state.hexPool && state.hexPool.length) ? state.hexPool : HEX_POOL;
 
-        let pathCodes = [];
-        let seqArrays = [];
-
-        for (let tries = 0; tries < 60; tries++) {
+        let pathCodes = Array.from({ length: pathLen }, () => randomHex());
+        let seqArrays = tpl.map(([start, end]) => pathCodes.slice(start, end));
+        for (let tries = 0; tries < 80 && !sequencesAreDistinct(seqArrays); tries++) {
           pathCodes = Array.from({ length: pathLen }, () => randomHex());
           seqArrays = tpl.map(([start, end]) => pathCodes.slice(start, end));
-          const keys = seqArrays.map(s => s.join('-'));
-          if (new Set(keys).size === 3 && seqArrays.every(s => new Set(s).size >= 2)) break;
+        }
+        for (let pass = 0; pass < 16 && !sequencesAreDistinct(seqArrays); pass++) {
+          seqArrays = tpl.map(([start, end]) => pathCodes.slice(start, end));
+          const keys = seqArrays.map((seq) => seq.join('-'));
+          const dupIndex = keys.findIndex((key, i) => keys.indexOf(key) !== i);
+          const weak = seqArrays.findIndex((seq) => new Set(seq).size < 2);
+          const seqIdx = weak >= 0 ? weak : (dupIndex >= 0 ? dupIndex : 0);
+          const [start, end] = tpl[seqIdx];
+          const at = end - 1;
+          pathCodes[at] = pool[(pool.indexOf(pathCodes[at]) + 1 + pass) % pool.length];
+          if (pathCodes[start] === pathCodes[at]) {
+            pathCodes[start] = pool[(pool.indexOf(pathCodes[start]) + 2) % pool.length];
+          }
+          seqArrays = tpl.map(([s, e]) => pathCodes.slice(s, e));
         }
 
         const matrix = Array.from({ length: N }, () =>
@@ -1806,7 +2234,7 @@
           matrix[r][c] = pathCodes[idx];
         });
 
-        const daemons = shuffle(DAEMON_CATALOG).slice(0, 3);
+        const daemons = shuffle(DAEMON_CATALOG).slice(0, seqArrays.length);
         const sequences = seqArrays.map((codes, i) => ({
           name: daemons[i].name,
           desc: daemons[i].desc,
@@ -1819,14 +2247,48 @@
       }
 
       // --- Dynamic Hint Solver ---
+      function nextAlongSolution() {
+        const path = state.solutionPath;
+        if (!path || path.length === 0) return null;
+        const played = state.selectedPath;
+        if (played.length >= path.length) return null;
+        for (let i = 0; i < played.length; i++) {
+          if (played[i][0] !== path[i][0] || played[i][1] !== path[i][1]) return null;
+        }
+        const [r, c] = path[played.length];
+        if (state.usedSet.has(cellKey(r, c))) return null;
+        const onLine = state.activeType === 'row' ? r === state.activeIndex : c === state.activeIndex;
+        return onLine ? [r, c] : null;
+      }
+
+      function subsetsBySize(idxs) {
+        const out = [];
+        const n = idxs.length;
+        for (let size = n; size >= 1; size--) {
+          const acc = [];
+          const choose = (start) => {
+            if (acc.length === size) {
+              out.push(acc.slice());
+              return;
+            }
+            for (let i = start; i <= n - (size - acc.length); i++) {
+              acc.push(idxs[i]);
+              choose(i + 1);
+              acc.pop();
+            }
+          };
+          choose(0);
+        }
+        return out;
+      }
+
       function findBestNextMove() {
         if (state.gameOver || state.resolving) return null;
-        if (state.selectedPath.length === 0 && state.solutionPath.length > 0) {
-          return state.solutionPath[0];
-        }
+        const along = nextAlongSolution();
+        if (along) return along;
 
         const N = state.gridSize;
-        const remSlots = BUFFER_SIZE - state.buffer.length;
+        const remSlots = state.bufferSize - state.buffer.length;
         if (remSlots <= 0) return null;
 
         const incompleteIdxs = [];
@@ -1835,25 +2297,35 @@
         });
         if (incompleteIdxs.length === 0) return null;
 
-        const subsetsByPriority = [];
-        if (incompleteIdxs.length === 3) {
-          subsetsByPriority.push([0, 1, 2], [0, 1], [0, 2], [1, 2], [0], [1], [2]);
-        } else if (incompleteIdxs.length === 2) {
-          subsetsByPriority.push([incompleteIdxs[0], incompleteIdxs[1]], [incompleteIdxs[0]], [incompleteIdxs[1]]);
-        } else {
-          subsetsByPriority.push([incompleteIdxs[0]]);
-        }
-
+        const subsets = subsetsBySize(incompleteIdxs);
         const baseUsed = new Set(state.usedSet);
         const baseBuf = state.buffer.slice();
 
-        for (const targetSubset of subsetsByPriority) {
-          for (let maxDepth = 1; maxDepth <= remSlots; maxDepth++) {
+        for (const targetSubset of subsets) {
+          let lower = 0;
+          let satisfied = true;
+          for (const seqIdx of targetSubset) {
+            const seq = state.sequences[seqIdx].codes;
+            if (!isSubarray(baseBuf, seq)) {
+              satisfied = false;
+              const pref = longestSuffixPrefix(baseBuf, seq);
+              lower = Math.max(lower, seq.length - pref);
+            }
+          }
+          if (satisfied || lower > remSlots) continue;
+
+          // Cada subconjunto tiene su propio tope para que un 7×7 no se coma
+          // el presupuesto antes de poder sugerir una secuencia más corta.
+          const cap = N >= 7 ? (targetSubset.length >= 4 ? 1400 : 900) : 5000;
+          let subsetBudget = cap;
+
+          for (let maxDepth = Math.max(1, lower); maxDepth <= remSlots; maxDepth++) {
+            if (subsetBudget < 40) break;
+            const depthBudget = subsetBudget;
             let nodesVisited = 0;
-            const NODE_LIMIT = 90000;
 
             function dfs(depth, activeType, activeIdx, buf, used) {
-              if (++nodesVisited > NODE_LIMIT) return null;
+              if (++nodesVisited > depthBudget) return null;
 
               let allDone = true;
               let minExtraNeeded = 0;
@@ -1881,22 +2353,25 @@
                 }
               }
 
-              moves.sort((a, b) => {
-                const codeA = state.matrix[a[0]][a[1]];
-                const codeB = state.matrix[b[0]][b[1]];
-                let scoreA = 0, scoreB = 0;
-                for (const seqIdx of targetSubset) {
-                  const seq = state.sequences[seqIdx].codes;
-                  if (!isSubarray(buf, seq)) {
-                    const pref = longestSuffixPrefix(buf, seq);
-                    if (seq[pref] === codeA) scoreA += 2;
-                    if (seq[0] === codeA) scoreA += 1;
-                    if (seq[pref] === codeB) scoreB += 2;
-                    if (seq[0] === codeB) scoreB += 1;
+              if (moves.length > 1) {
+                moves.sort((a, b) => {
+                  const codeA = state.matrix[a[0]][a[1]];
+                  const codeB = state.matrix[b[0]][b[1]];
+                  let scoreA = 0;
+                  let scoreB = 0;
+                  for (const seqIdx of targetSubset) {
+                    const seq = state.sequences[seqIdx].codes;
+                    if (!isSubarray(buf, seq)) {
+                      const pref = longestSuffixPrefix(buf, seq);
+                      if (seq[pref] === codeA) scoreA += 2;
+                      if (seq[0] === codeA) scoreA += 1;
+                      if (seq[pref] === codeB) scoreB += 2;
+                      if (seq[0] === codeB) scoreB += 1;
+                    }
                   }
-                }
-                return scoreB - scoreA;
-              });
+                  return scoreB - scoreA;
+                });
+              }
 
               for (const [nr, nc] of moves) {
                 const k = cellKey(nr, nc);
@@ -1916,6 +2391,7 @@
             }
 
             const found = dfs(0, state.activeType, state.activeIndex, baseBuf.slice(), new Set(baseUsed));
+            subsetBudget -= nodesVisited;
             if (found && found.length > 0) return found[0];
           }
         }
@@ -1924,7 +2400,7 @@
 
       // --- Sequence Evaluation ---
       function evaluateSequences() {
-        const rem = BUFFER_SIZE - state.buffer.length;
+        const rem = state.bufferSize - state.buffer.length;
         let newlyUploaded = 0;
 
         state.sequences.forEach(seq => {
@@ -2001,15 +2477,18 @@
       function renderTimer() {
         const t = state.timeRemaining;
         dom.timerDisplay.textContent = t.toFixed(2);
-        const pct = Math.max(0, Math.min(100, (t / TOTAL_TIME) * 100));
+        const total = state.totalTime || 60;
+        const pct = Math.max(0, Math.min(100, (t / total) * 100));
         dom.timerBar.style.width = `${pct}%`;
 
         dom.timerDisplay.classList.remove('warning', 'critical');
         dom.timerBar.classList.remove('warning', 'critical');
-        if (t <= 10) {
+        const critAt = total <= 45 ? 8 : 10;
+        const warnAt = total <= 45 ? total * 0.4 : 22;
+        if (t <= critAt) {
           dom.timerDisplay.classList.add('critical');
           dom.timerBar.classList.add('critical');
-        } else if (t <= 22) {
+        } else if (t <= warnAt) {
           dom.timerDisplay.classList.add('warning');
           dom.timerBar.classList.add('warning');
         }
@@ -2017,22 +2496,31 @@
 
       // --- Responsive Cell Size for Mobile-First Touch ---
       function computeCellSize(N) {
-        const vw = Math.min(window.innerWidth, 460);
-        const gap = window.innerWidth <= 520 ? 5 : 6;
-        const horizontalPadding = window.innerWidth <= 520 ? 58 : 96;
-        const available = vw - horizontalPadding - gap * (N - 1);
-        const computed = Math.floor(available / N);
-        const minSize = N === 6 ? 42 : 48;
-        const maxSize = N === 4 ? 66 : N === 5 ? 58 : 50;
-        return Math.max(minSize, Math.min(maxSize, computed));
+        const dense = N >= 7;
+        const gap = dense ? 3 : (window.innerWidth <= 520 ? 4 : 6);
+        const wrapPad = dense ? 8 : (window.innerWidth <= 520 ? 12 : 16);
+        const stage = dom.matrixWrapper && dom.matrixWrapper.parentElement;
+        let stageWidth = stage && stage.clientWidth ? stage.clientWidth : 0;
+        if (stageWidth < 80) {
+          const gutter = window.innerWidth <= 520 ? 28 : 72;
+          stageWidth = Math.min(window.innerWidth, 520) - gutter;
+        }
+        const available = stageWidth - wrapPad - gap * (N - 1) - 2;
+        const maxSize = dense ? 46 : N === 6 ? 50 : N === 5 ? 58 : 66;
+        const size = Math.max(26, Math.min(maxSize, Math.floor(available / N)));
+        return { size, gap };
       }
 
       // --- Rendering ---
       function renderBuffer() {
+        const slotCount = state.bufferSize || 8;
         dom.bufferCount.textContent = state.buffer.length;
+        if (dom.bufferMax) dom.bufferMax.textContent = String(slotCount);
+        dom.bufferSlots.style.gridTemplateColumns = `repeat(${slotCount}, minmax(0, 1fr))`;
+        dom.bufferSlots.classList.toggle('is-tight', slotCount > 8);
         dom.bufferSlots.innerHTML = '';
 
-        for (let i = 0; i < BUFFER_SIZE; i++) {
+        for (let i = 0; i < slotCount; i++) {
           const slot = document.createElement('div');
           slot.className = 'buffer-slot';
           if (i < state.buffer.length) {
@@ -2048,7 +2536,7 @@
       function updateBufferPreview(previewCode) {
         const slots = dom.bufferSlots.children;
         const idx = state.buffer.length;
-        if (idx >= BUFFER_SIZE || !slots[idx]) return;
+        if (idx >= (state.bufferSize || 8) || !slots[idx]) return;
         const slot = slots[idx];
         if (previewCode && !state.gameOver) {
           slot.classList.add('preview');
@@ -2061,10 +2549,14 @@
 
       function renderMatrix() {
         const N = state.gridSize;
-        const sizePx = computeCellSize(N);
-        dom.matrixGrid.style.setProperty('--cell-size', `${sizePx}px`);
-        dom.matrixGrid.style.gridTemplateColumns = `repeat(${N}, auto)`;
-        dom.gridSizeLabel.textContent = `${N}×${N} HEX`;
+        const { size, gap } = computeCellSize(N);
+        const dense = N >= 7;
+        dom.matrixGrid.style.setProperty('--cell-size', `${size}px`);
+        dom.matrixGrid.style.gap = `${gap}px`;
+        dom.matrixGrid.style.gridTemplateColumns = `repeat(${N}, ${size}px)`;
+        dom.matrixGrid.classList.toggle('grid-dense', dense);
+        dom.matrixWrapper.classList.toggle('grid-dense', dense);
+        dom.gridSizeLabel.textContent = dense ? '7×7 INFERNAL' : `${N}×${N} HEX`;
 
         dom.matrixGrid.innerHTML = '';
         const lastUsed = state.selectedPath.length > 0
@@ -2293,7 +2785,7 @@
           dom.sequencesList.appendChild(card);
         });
 
-        dom.uploadCounter.textContent = `${uploadedCount} / 3`;
+        dom.uploadCounter.textContent = `${uploadedCount} / ${state.sequences.length}`;
       }
 
       const setLog = (msg) => {
@@ -2353,12 +2845,13 @@
 
         const uploadedCount = state.sequences.filter(s => s.status === 'uploaded').length;
         const failedCount = state.sequences.filter(s => s.status === 'failed').length;
+        const totalSeq = state.sequences.length;
 
-        if (uploadedCount === 3) {
+        if (uploadedCount === totalSeq) {
           state.resolving = true;
           stopTimer();
           setTimeout(() => finishGame('victory'), 350);
-        } else if (state.buffer.length >= BUFFER_SIZE || uploadedCount + failedCount === 3 || !hasAnyValidMove()) {
+        } else if (state.buffer.length >= state.bufferSize || uploadedCount + failedCount === totalSeq || !hasAnyValidMove()) {
           state.resolving = true;
           stopTimer();
           setTimeout(() => finishGame(uploadedCount > 0 ? 'partial' : 'failed'), 350);
@@ -2376,6 +2869,7 @@
         });
 
         const uploadedCount = state.sequences.filter(s => s.status === 'uploaded').length;
+        const totalSeq = state.sequences.length;
         renderSequences();
         renderMatrix();
         dom.btnHint.disabled = true;
@@ -2383,7 +2877,7 @@
         if (reason === 'timeout') {
           dom.timerStatus.textContent = 'TIEMPO AGOTADO';
           dom.timerStatus.style.color = 'var(--red)';
-        } else if (uploadedCount === 3) {
+        } else if (uploadedCount === totalSeq) {
           dom.timerStatus.textContent = 'COMPLETADO';
           dom.timerStatus.style.color = 'var(--green)';
         } else {
@@ -2394,20 +2888,20 @@
         dom.modalBanner.className = 'modal-banner';
         dom.modalDedication.innerHTML = '';
 
-        if (uploadedCount === 3) {
+        if (uploadedCount === totalSeq) {
           dom.modalBanner.classList.add('victory');
           dom.modalTitle.textContent = 'BREACH COMPLETADO';
           dom.modalCode.textContent = 'ROOT::OK';
-          dom.modalDedication.innerHTML = `Excelente infiltración, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Todo el ICE ha caído y los 3 daemons se han subido sin rastro.`;
+          dom.modalDedication.innerHTML = `Excelente infiltración, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Todo el ICE ha caído y los ${totalSeq} daemons se han subido sin rastro.`;
           audio.playVictory();
           setLog(`BREACH COMPLETADO POR ${PLAYER_NAME}.`);
         } else if (uploadedCount > 0) {
           dom.modalBanner.classList.add('partial');
           dom.modalTitle.textContent = reason === 'timeout' ? 'TIEMPO AGOTADO' : 'BREACH PARCIAL';
-          dom.modalCode.textContent = `${uploadedCount}/3::OK`;
-          dom.modalDedication.innerHTML = `Buena carga parcial, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Has extraído ${uploadedCount} de 3 daemons antes de cerrar el enlace.`;
+          dom.modalCode.textContent = `${uploadedCount}/${totalSeq}::OK`;
+          dom.modalDedication.innerHTML = `Buena carga parcial, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Has extraído ${uploadedCount} de ${totalSeq} daemons antes de cerrar el enlace.`;
           audio.playUpload();
-          setLog(`BREACH PARCIAL (${uploadedCount}/3) PARA ${PLAYER_NAME}.`);
+          setLog(`BREACH PARCIAL (${uploadedCount}/${totalSeq}) PARA ${PLAYER_NAME}.`);
         } else {
           dom.modalBanner.classList.add('failed');
           dom.modalTitle.textContent = 'BREACH FALLIDO';
@@ -2417,9 +2911,9 @@
           setLog('BREACH FALLIDO. CORTAFUEGOS ACTIVO.');
         }
 
-        dom.statSequences.textContent = `${uploadedCount} / 3`;
+        dom.statSequences.textContent = `${uploadedCount} / ${totalSeq}`;
         dom.statTime.textContent = `${state.timeRemaining.toFixed(2)} s`;
-        dom.statBuffer.textContent = `${state.buffer.length} / ${BUFFER_SIZE}`;
+        dom.statBuffer.textContent = `${state.buffer.length} / ${state.bufferSize}`;
 
         dom.modalDaemons.innerHTML = '';
         state.sequences.forEach(s => {
@@ -2453,7 +2947,11 @@
       // --- Init / Reset ---
       function initGame(size = state.gridSize) {
         stopTimer();
+        const rules = rulesFor(size);
         state.gridSize = size;
+        state.bufferSize = rules.buffer;
+        state.totalTime = rules.time;
+        state.hexPool = rules.hex;
         const puzzle = buildSolvablePuzzle(size);
 
         state.matrix = puzzle.matrix;
@@ -2464,7 +2962,8 @@
         state.usedSet = new Set();
         state.activeType = 'row';
         state.activeIndex = 0;
-        state.timeRemaining = TOTAL_TIME;
+        state.timeRemaining = state.totalTime;
+        if (dom.app) dom.app.classList.toggle('is-infernal', size === 7);
         state.timerRunning = false;
         state.gameOver = false;
         state.resolving = false;
@@ -2535,11 +3034,15 @@
         if (!audio.muted) audio.playClick();
       });
 
-      document.addEventListener('pointerdown', (event) => {
+      // Firefox no trata pointerdown como activación de AudioContext. click,
+      // touchend y keydown sí lo son en Firefox, Chrome y Safari.
+      document.addEventListener('click', (event) => {
+        audio.armFromGesture(event);
+      });
+      document.addEventListener('touchend', (event) => {
         audio.armFromGesture(event);
       }, { passive: true });
-
-      document.addEventListener('click', (event) => {
+      document.addEventListener('keydown', (event) => {
         audio.armFromGesture(event);
       });
 
