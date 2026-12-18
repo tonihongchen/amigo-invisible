@@ -1026,7 +1026,7 @@
         </div>
         <button class="btn btn-hint" id="btn-hint">Pista</button>
         <button class="btn" id="btn-reset">Nuevo</button>
-        <button class="btn" id="btn-sound" aria-pressed="false">Sonido</button>
+        <button class="btn" id="btn-sound" aria-pressed="true">SONIDO: ON</button>
         <button class="btn btn-install" id="btn-install">Instalar</button>
       </div>
     </header>
@@ -1162,24 +1162,353 @@
         { name: 'DATAMINE_V3', desc: 'Extrae componentes épicos' }
       ];
 
-      // --- Web Audio API Synthesizer ---
+      // --- Web Audio API Synthesizer + fondo industrial ---
       class CyberAudio {
         constructor() {
           this.ctx = null;
           this.muted = false;
+          this.unlocked = false;
+          this.hidden = false;
+          this.musicPlaying = false;
+          this.generation = 0;
+          this.scheduler = null;
+          this.step = 0;
+          this.nextNoteTime = 0;
+          this.pad = null;
+          this.master = null;
+          this.sfxGain = null;
+          this.musicGain = null;
+          this.noiseBuffer = null;
+          this.musicLevel = 0.42;
+          this.bpm = 105;
+          // Bajo en Re frigio: D, Eb, C, Bb, F. null = silencio.
+          this.bassPattern = [
+            73.42, null, 73.42, 77.78,
+            73.42, null, 65.41, null,
+            58.27, null, 73.42, 77.78,
+            87.31, 73.42, 77.78, null
+          ];
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return null;
+              this.ctx = new AudioCtx();
+              this.buildBuses();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            this.unlocked = true;
+            return this.ctx;
+          } catch (_) {
+            return null;
+          }
         }
 
         ensureCtx() {
           if (this.muted) return null;
-          if (!this.ctx) {
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
-            if (!AudioCtx) return null;
-            this.ctx = new AudioCtx();
+          return this.unlock();
+        }
+
+        buildBuses() {
+          if (this.master || !this.ctx) return;
+          const ctx = this.ctx;
+          this.master = ctx.createGain();
+          this.master.gain.value = 1;
+          this.master.connect(ctx.destination);
+
+          this.sfxGain = ctx.createGain();
+          this.sfxGain.gain.value = 1;
+          this.sfxGain.connect(this.master);
+
+          this.musicGain = ctx.createGain();
+          this.musicGain.gain.value = 0;
+          this.musicGain.connect(this.master);
+        }
+
+        fadeParam(param, target, seconds) {
+          if (!this.ctx || !param) return;
+          const now = this.ctx.currentTime;
+          const current = Number.isFinite(param.value) ? param.value : target;
+          param.cancelScheduledValues(now);
+          param.setValueAtTime(current, now);
+          param.linearRampToValueAtTime(target, now + Math.max(0.03, seconds));
+        }
+
+        setMuted(muted) {
+          this.muted = muted;
+          if (!this.unlock()) return;
+          if (muted) {
+            this.fadeParam(this.sfxGain.gain, 0, 0.14);
+            this.stopMusic(0.2);
+            return;
+          }
+          this.fadeParam(this.sfxGain.gain, 1, 0.1);
+          if (!this.hidden) this.startMusic();
+        }
+
+        setHidden(hidden) {
+          this.hidden = hidden;
+          if (!this.unlocked || !this.ctx) return;
+          if (hidden) {
+            this.stopMusic(0.22);
+            return;
           }
           if (this.ctx.state === 'suspended') {
             this.ctx.resume().catch(() => {});
           }
-          return this.ctx;
+          if (!this.muted) this.startMusic();
+        }
+
+        armFromGesture(event) {
+          this.unlock();
+          const soundBtn = event && event.target && event.target.closest
+            ? event.target.closest('#btn-sound')
+            : null;
+          if (soundBtn && !this.muted) return;
+          if (!this.muted && !this.hidden) this.startMusic();
+        }
+
+        startMusic() {
+          if (this.muted || this.hidden || this.musicPlaying) return;
+          const ctx = this.unlock();
+          if (!ctx || !this.musicGain) return;
+          this.musicPlaying = true;
+          const gen = ++this.generation;
+          this.step = 0;
+          this.nextNoteTime = ctx.currentTime + 0.06;
+          this.startPad();
+          this.fadeParam(this.musicGain.gain, this.musicLevel, 0.45);
+          this.pump(gen);
+        }
+
+        stopMusic(fadeSec = 0.2) {
+          const wasPlaying = this.musicPlaying || (this.musicGain && this.musicGain.gain.value > 0.001);
+          this.musicPlaying = false;
+          this.generation++;
+          if (this.scheduler) {
+            clearTimeout(this.scheduler);
+            this.scheduler = null;
+          }
+          if (!this.ctx || !this.musicGain) return;
+          const fade = wasPlaying ? fadeSec : 0.03;
+          this.fadeParam(this.musicGain.gain, 0, fade);
+          this.releasePad(this.ctx.currentTime + fade);
+        }
+
+        pump(gen) {
+          const eighth = 60 / this.bpm / 2;
+          const tick = () => {
+            if (gen !== this.generation || !this.musicPlaying || !this.ctx) return;
+            const horizon = this.ctx.currentTime + 0.45;
+            while (this.nextNoteTime < horizon) {
+              try {
+                this.scheduleStep(this.nextNoteTime, this.step % this.bassPattern.length);
+              } catch (_) {}
+              this.step++;
+              this.nextNoteTime += eighth;
+            }
+            this.scheduler = setTimeout(tick, 40);
+          };
+          tick();
+        }
+
+        scheduleStep(time, step) {
+          const freq = this.bassPattern[step];
+          if (freq) {
+            const eighth = 60 / this.bpm / 2;
+            const next = this.bassPattern[(step + 1) % this.bassPattern.length];
+            this.playBass(time, freq, next ? eighth * 0.9 : eighth * 1.65);
+          }
+          if (step % 4 === 0) this.playThump(time);
+          this.playTick(time, step % 2 === 1);
+        }
+
+        playBass(time, freq, dur) {
+          const ctx = this.ctx;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.Q.setValueAtTime(7.5, time);
+          filter.frequency.setValueAtTime(120, time);
+          filter.frequency.exponentialRampToValueAtTime(680, time + 0.035);
+          filter.frequency.exponentialRampToValueAtTime(140, time + dur);
+
+          const saw = ctx.createOscillator();
+          saw.type = 'sawtooth';
+          saw.frequency.setValueAtTime(freq, time);
+          const sawGain = ctx.createGain();
+          sawGain.gain.setValueAtTime(0.0001, time);
+          sawGain.gain.exponentialRampToValueAtTime(0.055, time + 0.018);
+          sawGain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+          saw.connect(sawGain);
+          sawGain.connect(filter);
+
+          const sub = ctx.createOscillator();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(freq / 2, time);
+          const subGain = ctx.createGain();
+          subGain.gain.setValueAtTime(0.0001, time);
+          subGain.gain.exponentialRampToValueAtTime(0.16, time + 0.02);
+          subGain.gain.exponentialRampToValueAtTime(0.0001, time + dur * 1.05);
+          sub.connect(subGain);
+
+          filter.connect(this.musicGain);
+          subGain.connect(this.musicGain);
+          this.startVoice([saw, sub], [filter, sawGain, subGain], time, dur + 0.04);
+        }
+
+        playThump(time) {
+          const ctx = this.ctx;
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(96, time);
+          osc.frequency.exponentialRampToValueAtTime(36, time + 0.15);
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, time);
+          gain.gain.exponentialRampToValueAtTime(0.11, time + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.18);
+          osc.connect(gain);
+          gain.connect(this.musicGain);
+          this.startVoice([osc], [gain], time, 0.2);
+        }
+
+        playTick(time, accent) {
+          const ctx = this.ctx;
+          const src = ctx.createBufferSource();
+          src.buffer = this.ensureNoise();
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.Q.setValueAtTime(accent ? 3.2 : 7, time);
+          bp.frequency.setValueAtTime(accent ? 2200 : 1400, time);
+          bp.frequency.exponentialRampToValueAtTime(620, time + 0.05);
+          const gain = ctx.createGain();
+          const peak = accent ? 0.028 : 0.011;
+          gain.gain.setValueAtTime(0.0001, time);
+          gain.gain.exponentialRampToValueAtTime(peak, time + 0.004);
+          gain.gain.exponentialRampToValueAtTime(0.0001, time + (accent ? 0.07 : 0.032));
+          src.connect(bp);
+          bp.connect(gain);
+          gain.connect(this.musicGain);
+          const nodes = [src];
+          const extras = [bp, gain];
+          if (accent) {
+            const blip = ctx.createOscillator();
+            blip.type = 'square';
+            blip.frequency.setValueAtTime(1760, time);
+            blip.frequency.exponentialRampToValueAtTime(880, time + 0.028);
+            const blipGain = ctx.createGain();
+            blipGain.gain.setValueAtTime(0.0001, time);
+            blipGain.gain.exponentialRampToValueAtTime(0.01, time + 0.003);
+            blipGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.04);
+            blip.connect(blipGain);
+            blipGain.connect(this.musicGain);
+            nodes.push(blip);
+            extras.push(blipGain);
+          }
+          this.startVoice(nodes, extras, time, accent ? 0.08 : 0.05);
+        }
+
+        startPad() {
+          this.releasePad(this.ctx.currentTime + 0.05);
+          const ctx = this.ctx;
+          const now = ctx.currentTime;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(240, now);
+          filter.Q.setValueAtTime(0.55, now);
+
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.05, now + 1.1);
+
+          const tones = [
+            { freq: 146.83, type: 'triangle', level: 0.42 },
+            { freq: 174.61, type: 'triangle', level: 0.28 },
+            { freq: 220.0, type: 'sine', level: 0.22 },
+            { freq: 155.56, type: 'sine', level: 0.16 },
+            { freq: 36.71, type: 'sine', level: 0.55 }
+          ];
+          const oscs = tones.map((tone, i) => {
+            const osc = ctx.createOscillator();
+            osc.type = tone.type;
+            osc.frequency.setValueAtTime(tone.freq, now);
+            osc.detune.setValueAtTime((i - 2) * 6, now);
+            const voice = ctx.createGain();
+            voice.gain.setValueAtTime(tone.level, now);
+            osc.connect(voice);
+            voice.connect(filter);
+            osc.start(now);
+            return { osc, voice };
+          });
+
+          const lfo = ctx.createOscillator();
+          lfo.type = 'sine';
+          lfo.frequency.setValueAtTime(0.07, now);
+          const lfoGain = ctx.createGain();
+          lfoGain.gain.setValueAtTime(36, now);
+          lfo.connect(lfoGain);
+          lfoGain.connect(filter.frequency);
+          lfo.start(now);
+
+          filter.connect(gain);
+          gain.connect(this.musicGain);
+          this.pad = { oscs, lfo, lfoGain, filter, gain };
+        }
+
+        releasePad(when) {
+          if (!this.pad || !this.ctx) return;
+          const pad = this.pad;
+          this.pad = null;
+          const now = this.ctx.currentTime;
+          const end = Math.max(when, now + 0.04);
+          try {
+            pad.gain.gain.cancelScheduledValues(now);
+            pad.gain.gain.setValueAtTime(Math.max(pad.gain.gain.value, 0.0001), now);
+            pad.gain.gain.exponentialRampToValueAtTime(0.0001, end);
+          } catch (_) {}
+          const stopNode = (node) => {
+            try { node.stop(end + 0.02); } catch (_) {}
+          };
+          pad.oscs.forEach(({ osc }) => stopNode(osc));
+          stopNode(pad.lfo);
+          const cleanup = () => {
+            pad.oscs.forEach(({ osc, voice }) => {
+              try { osc.disconnect(); } catch (_) {}
+              try { voice.disconnect(); } catch (_) {}
+            });
+            [pad.lfo, pad.lfoGain, pad.filter, pad.gain].forEach((node) => {
+              try { node.disconnect(); } catch (_) {}
+            });
+          };
+          pad.lfo.onended = cleanup;
+        }
+
+        startVoice(sources, extras, time, dur) {
+          sources.forEach((node) => {
+            try { node.start(time); } catch (_) {}
+            try { node.stop(time + dur); } catch (_) {}
+          });
+          const tail = sources[sources.length - 1];
+          if (!tail) return;
+          tail.onended = () => {
+            sources.concat(extras).forEach((node) => {
+              try { node.disconnect(); } catch (_) {}
+            });
+          };
+        }
+
+        ensureNoise() {
+          if (this.noiseBuffer) return this.noiseBuffer;
+          const ctx = this.ctx;
+          const length = Math.floor(ctx.sampleRate * 0.2);
+          const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+          this.noiseBuffer = buffer;
+          return buffer;
         }
 
         playClick() {
@@ -1194,7 +1523,7 @@
           gain.gain.setValueAtTime(0.11, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
           osc.connect(gain);
-          gain.connect(ctx.destination);
+          gain.connect(this.sfxGain);
           osc.start(now);
           osc.stop(now + 0.055);
         }
@@ -1212,7 +1541,7 @@
             gain.gain.setValueAtTime(0.05, t);
             gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
             osc.connect(gain);
-            gain.connect(ctx.destination);
+            gain.connect(this.sfxGain);
             osc.start(t);
             osc.stop(t + 0.13);
           });
@@ -1230,7 +1559,7 @@
           gain.gain.setValueAtTime(0.07, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
           osc.connect(gain);
-          gain.connect(ctx.destination);
+          gain.connect(this.sfxGain);
           osc.start(now);
           osc.stop(now + 0.14);
         }
@@ -1247,7 +1576,7 @@
           gain.gain.setValueAtTime(0.08, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
           osc.connect(gain);
-          gain.connect(ctx.destination);
+          gain.connect(this.sfxGain);
           osc.start(now);
           osc.stop(now + 0.15);
         }
@@ -1265,7 +1594,7 @@
             gain.gain.setValueAtTime(0.09, t);
             gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
             osc.connect(gain);
-            gain.connect(ctx.destination);
+            gain.connect(this.sfxGain);
             osc.start(t);
             osc.stop(t + 0.3);
           });
@@ -1284,7 +1613,7 @@
             gain.gain.setValueAtTime(0.06, t);
             gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
             osc.connect(gain);
-            gain.connect(ctx.destination);
+            gain.connect(this.sfxGain);
             osc.start(t);
             osc.stop(t + 0.19);
           });
@@ -2194,12 +2523,28 @@
         }
       });
 
-      dom.btnSound.addEventListener('click', () => {
-        audio.muted = !audio.muted;
-        dom.btnSound.textContent = audio.muted ? 'Mute' : 'Sonido';
+      const syncSoundButton = () => {
+        dom.btnSound.textContent = audio.muted ? 'SONIDO: OFF' : 'SONIDO: ON';
         dom.btnSound.classList.toggle('btn-muted', audio.muted);
-        dom.btnSound.setAttribute('aria-pressed', String(audio.muted));
+        dom.btnSound.setAttribute('aria-pressed', String(!audio.muted));
+      };
+
+      dom.btnSound.addEventListener('click', () => {
+        audio.setMuted(!audio.muted);
+        syncSoundButton();
         if (!audio.muted) audio.playClick();
+      });
+
+      document.addEventListener('pointerdown', (event) => {
+        audio.armFromGesture(event);
+      }, { passive: true });
+
+      document.addEventListener('click', (event) => {
+        audio.armFromGesture(event);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        audio.setHidden(document.hidden);
       });
 
       // --- PWA: Service Worker & Install Prompt ---
