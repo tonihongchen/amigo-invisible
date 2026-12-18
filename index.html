@@ -1,0 +1,2262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>BREACH PROTOCOL // NETWATCH ICE</title>
+
+  <!-- PWA & Mobile Meta Tags -->
+  <meta name="theme-color" content="#0b0d11" />
+  <meta name="background-color" content="#0b0d11" />
+  <meta name="description" content="Minijuego táctico PWA inspirado en Breach Protocol de Cyberpunk 2077." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Breach Protocol" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" id="apple-touch-icon" href="./icons/icon.svg" />
+
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --bg-panel: #10141c;
+      --bg-panel-2: #151b26;
+      --neon: #d4f034;
+      --neon-dim: rgba(212, 240, 52, 0.25);
+      --neon-soft: rgba(212, 240, 52, 0.08);
+      --cyan: #36f9f6;
+      --green: #2df578;
+      --red: #ff3b5c;
+      --amber: #ffaa2b;
+      --white: #ffffff;
+      --text: #e6edf3;
+      --muted: #7a8699;
+      --border: rgba(212, 240, 52, 0.35);
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Mono', 'SFMono-Regular', 'Consolas', 'Courier New', monospace;
+      --cell-size: 54px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      min-height: 100%;
+      min-height: 100dvh;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      overflow-x: hidden;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-image:
+        radial-gradient(circle at 18% 10%, rgba(212, 240, 52, 0.07), transparent 44%),
+        radial-gradient(circle at 85% 88%, rgba(54, 249, 246, 0.05), transparent 42%),
+        linear-gradient(180deg, #090b0f 0%, #0b0d11 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding:
+        max(10px, env(safe-area-inset-top))
+        max(10px, env(safe-area-inset-right))
+        max(12px, env(safe-area-inset-bottom))
+        max(10px, env(safe-area-inset-left));
+      position: relative;
+    }
+
+    /* Subtle CRT scanlines */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0) 0px,
+        rgba(255, 255, 255, 0) 2px,
+        rgba(0, 0, 0, 0.16) 3px,
+        rgba(0, 0, 0, 0.16) 4px
+      );
+      opacity: 0.42;
+      z-index: 999;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1080px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Chamfered border utility */
+    .chamfer-wrap {
+      background: var(--border);
+      padding: 1px;
+      clip-path: polygon(
+        0 0,
+        calc(100% - 12px) 0,
+        100% 12px,
+        100% 100%,
+        12px 100%,
+        0 calc(100% - 12px)
+      );
+    }
+
+    .chamfer-inner {
+      background: var(--bg-panel);
+      clip-path: polygon(
+        0 0,
+        calc(100% - 12px) 0,
+        100% 12px,
+        100% 100%,
+        12px 100%,
+        0 calc(100% - 12px)
+      );
+    }
+
+    /* Top utility bar & Dedication banner */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid rgba(212, 240, 52, 0.22);
+      background: rgba(16, 20, 28, 0.9);
+    }
+
+    .brand-col {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+      color: var(--neon);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--neon);
+      box-shadow: 0 0 8px var(--neon);
+      animation: pulseDot 1.8s infinite ease-in-out;
+      flex-shrink: 0;
+    }
+
+    .dedication-tag {
+      font-size: 0.67rem;
+      color: var(--cyan);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .dedication-tag strong {
+      color: var(--white);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .diff-group {
+      display: inline-flex;
+      border: 1px solid rgba(212, 240, 52, 0.32);
+      background: #0b0e14;
+    }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text);
+      background: transparent;
+      border: 1px solid rgba(212, 240, 52, 0.35);
+      padding: 7px 10px;
+      min-height: 34px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      touch-action: manipulation;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(212, 240, 52, 0.12);
+      border-color: var(--neon);
+      color: var(--neon);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .diff-btn {
+      border: none;
+      border-right: 1px solid rgba(212, 240, 52, 0.22);
+      padding: 6px 9px;
+      color: var(--muted);
+    }
+
+    .diff-btn:last-child {
+      border-right: none;
+    }
+
+    .diff-btn.active {
+      background: var(--neon);
+      color: #0b0d11;
+      font-weight: 700;
+    }
+
+    .btn-hint {
+      border-color: rgba(54, 249, 246, 0.45);
+      color: var(--cyan);
+    }
+
+    .btn-install {
+      border-color: var(--green);
+      color: var(--green);
+      display: none;
+    }
+
+    .btn-install.visible {
+      display: inline-flex;
+    }
+
+    .btn-muted {
+      color: var(--muted);
+      border-color: rgba(122, 134, 153, 0.4);
+    }
+
+    /* Top HUD: Timer + Buffer */
+    .hud-top {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 10px;
+    }
+
+    .hud-card {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-label-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.13em;
+      color: var(--neon);
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .hud-meta {
+      font-size: 0.64rem;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      text-align: right;
+    }
+
+    .timer-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .timer-value {
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--neon);
+      font-variant-numeric: tabular-nums;
+      min-width: 95px;
+      text-shadow: 0 0 10px rgba(212, 240, 52, 0.32);
+    }
+
+    .timer-value.warning {
+      color: var(--amber);
+      text-shadow: 0 0 10px rgba(255, 170, 43, 0.42);
+    }
+
+    .timer-value.critical {
+      color: var(--red);
+      text-shadow: 0 0 12px rgba(255, 59, 92, 0.6);
+      animation: pulseText 0.6s infinite alternate;
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(212, 240, 52, 0.35);
+      padding: 1px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #b8d622, var(--neon));
+      box-shadow: 0 0 10px rgba(212, 240, 52, 0.5);
+    }
+
+    .progress-fill.warning {
+      background: linear-gradient(90deg, #d97706, var(--amber));
+    }
+
+    .progress-fill.critical {
+      background: linear-gradient(90deg, #be123c, var(--red));
+    }
+
+    /* Buffer slots */
+    .buffer-slots {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .buffer-slot {
+      aspect-ratio: 1 / 1;
+      max-height: 40px;
+      border: 1px dashed rgba(212, 240, 52, 0.45);
+      background: rgba(11, 13, 17, 0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      transition: all 0.14s ease;
+    }
+
+    .buffer-slot.next-slot {
+      border-color: var(--neon);
+      box-shadow: inset 0 0 8px rgba(212, 240, 52, 0.15);
+    }
+
+    .buffer-slot.filled {
+      border-style: solid;
+      border-color: var(--neon);
+      background: rgba(212, 240, 52, 0.14);
+      color: var(--neon);
+      text-shadow: 0 0 8px rgba(212, 240, 52, 0.4);
+      animation: slotPop 0.16s ease-out;
+    }
+
+    .buffer-slot.preview {
+      color: rgba(212, 240, 52, 0.55);
+      background: rgba(212, 240, 52, 0.06);
+    }
+
+    /* Main 2-column layout (desktop) -> stacked mobile-first */
+    .hud-main {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .panel {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .panel-header {
+      background: var(--neon);
+      color: #0b0d11;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 0.76rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .panel-header-tag {
+      font-size: 0.65rem;
+      background: #0b0d11;
+      color: var(--neon);
+      padding: 2px 6px;
+      letter-spacing: 0.08em;
+    }
+
+    .panel-body {
+      padding: 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Matrix */
+    .matrix-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+    }
+
+    .matrix-wrapper {
+      position: relative;
+      display: inline-block;
+      padding: 8px;
+      border: 1px solid rgba(212, 240, 52, 0.16);
+      background: rgba(8, 10, 14, 0.72);
+    }
+
+    .matrix-grid {
+      display: grid;
+      gap: 6px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .active-band {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(212, 240, 52, 0.09);
+      border: 1px solid rgba(212, 240, 52, 0.36);
+      box-shadow: inset 0 0 16px rgba(212, 240, 52, 0.08);
+      z-index: 0;
+      transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .path-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+    }
+
+    .path-line {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2.5;
+      stroke-linejoin: miter;
+      stroke-linecap: square;
+      filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.85));
+    }
+
+    .matrix-cell {
+      width: var(--cell-size);
+      height: var(--cell-size);
+      border: 1px solid rgba(212, 240, 52, 0.2);
+      background: rgba(16, 21, 30, 0.88);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: clamp(0.92rem, 3.6vw, 1.12rem);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: default;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+      z-index: 1;
+      touch-action: manipulation;
+    }
+
+    .matrix-cell.selectable {
+      cursor: pointer;
+      border-color: rgba(212, 240, 52, 0.56);
+      color: var(--neon);
+      background: rgba(212, 240, 52, 0.08);
+    }
+
+    .matrix-cell.selectable:hover,
+    .matrix-cell.selectable:active {
+      background: rgba(212, 240, 52, 0.26);
+      border-color: var(--neon);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(212, 240, 52, 0.35);
+      transform: scale(1.03);
+      z-index: 3;
+    }
+
+    .matrix-cell.disabled-turn {
+      color: rgba(122, 134, 153, 0.65);
+      border-color: rgba(255, 255, 255, 0.07);
+      background: rgba(12, 15, 21, 0.72);
+    }
+
+    .matrix-cell.used {
+      border: 2px solid #ffffff;
+      background: rgba(255, 255, 255, 0.07);
+      color: rgba(255, 255, 255, 0.45);
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.35), inset 0 0 8px rgba(255, 255, 255, 0.12);
+      cursor: not-allowed;
+      z-index: 3;
+    }
+
+    .matrix-cell.used.last-used {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.6), inset 0 0 10px rgba(255, 255, 255, 0.2);
+    }
+
+    .step-badge {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      font-size: 0.54rem;
+      color: #ffffff;
+      opacity: 0.88;
+      font-weight: 700;
+    }
+
+    .matrix-cell.hint-target {
+      border-color: var(--cyan) !important;
+      color: var(--cyan) !important;
+      box-shadow: 0 0 16px rgba(54, 249, 246, 0.65), inset 0 0 10px rgba(54, 249, 246, 0.25) !important;
+      animation: hintPulse 0.9s infinite alternate;
+      z-index: 4;
+    }
+
+    .matrix-cell.hint-target::after {
+      content: "PISTA";
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--cyan);
+      color: #0b0d11;
+      font-size: 0.5rem;
+      font-weight: 700;
+      padding: 1px 4px;
+      letter-spacing: 0.06em;
+    }
+
+    .matrix-cell.shake {
+      animation: cellShake 0.25s ease;
+      border-color: var(--red) !important;
+    }
+
+    .matrix-footer {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.68rem;
+      color: var(--muted);
+      border-top: 1px solid rgba(212, 240, 52, 0.14);
+      padding-top: 8px;
+      gap: 6px;
+    }
+
+    .turn-indicator {
+      color: var(--neon);
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    /* Sequences */
+    .sequences-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .seq-card {
+      border: 1px solid rgba(212, 240, 52, 0.22);
+      background: rgba(11, 14, 20, 0.85);
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: all 0.18s ease;
+    }
+
+    .seq-card.uploaded {
+      border-color: rgba(45, 245, 120, 0.65);
+      background: rgba(45, 245, 120, 0.07);
+    }
+
+    .seq-card.failed {
+      border-color: rgba(255, 59, 92, 0.55);
+      background: rgba(255, 59, 92, 0.06);
+      opacity: 0.78;
+    }
+
+    .seq-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .daemon-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .daemon-name {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      color: var(--text);
+    }
+
+    .seq-card.uploaded .daemon-name {
+      color: var(--green);
+    }
+
+    .seq-card.failed .daemon-name {
+      color: var(--red);
+    }
+
+    .daemon-desc {
+      font-size: 0.65rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .seq-status {
+      font-size: 0.62rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      padding: 2px 7px;
+      border: 1px solid rgba(212, 240, 52, 0.35);
+      color: var(--neon);
+      background: rgba(212, 240, 52, 0.08);
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .seq-status.uploaded {
+      border-color: var(--green);
+      color: #0b0d11;
+      background: var(--green);
+    }
+
+    .seq-status.failed {
+      border-color: var(--red);
+      color: #ffffff;
+      background: var(--red);
+    }
+
+    .seq-status.matching {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(54, 249, 246, 0.1);
+    }
+
+    .seq-codes {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .seq-code {
+      width: 36px;
+      height: 30px;
+      border: 1px solid rgba(212, 240, 52, 0.28);
+      background: rgba(21, 27, 38, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text);
+    }
+
+    .seq-code.matched {
+      border-color: var(--neon);
+      background: rgba(212, 240, 52, 0.22);
+      color: var(--neon);
+      box-shadow: 0 0 8px rgba(212, 240, 52, 0.25);
+    }
+
+    .seq-card.uploaded .seq-code {
+      border-color: var(--green);
+      background: rgba(45, 245, 120, 0.18);
+      color: var(--green);
+    }
+
+    .seq-card.failed .seq-code {
+      border-color: rgba(255, 59, 92, 0.45);
+      background: rgba(255, 59, 92, 0.1);
+      color: rgba(255, 140, 160, 0.82);
+    }
+
+    .seq-arrow {
+      color: var(--muted);
+      font-size: 0.7rem;
+    }
+
+    .terminal-log {
+      border: 1px solid rgba(212, 240, 52, 0.18);
+      background: rgba(8, 10, 14, 0.85);
+      padding: 8px 10px;
+      font-size: 0.68rem;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
+    .log-line {
+      color: var(--neon);
+      word-break: break-word;
+    }
+
+    /* End Result Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 9, 13, 0.84);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-wrap {
+      width: 100%;
+      max-width: 460px;
+      transform: translateY(12px) scale(0.98);
+      transition: transform 0.22s ease;
+    }
+
+    .modal-backdrop.open .modal-wrap {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-card {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-banner {
+      padding: 10px 12px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .modal-banner.victory {
+      background: rgba(45, 245, 120, 0.16);
+      border: 1px solid var(--green);
+      color: var(--green);
+    }
+
+    .modal-banner.partial {
+      background: rgba(212, 240, 52, 0.16);
+      border: 1px solid var(--neon);
+      color: var(--neon);
+    }
+
+    .modal-banner.failed {
+      background: rgba(255, 59, 92, 0.16);
+      border: 1px solid var(--red);
+      color: var(--red);
+    }
+
+    .modal-dedication {
+      font-size: 0.78rem;
+      line-height: 1.45;
+      color: var(--text);
+      border-left: 2px solid var(--cyan);
+      padding-left: 10px;
+    }
+
+    .modal-dedication strong {
+      color: var(--cyan);
+    }
+
+    .modal-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      border: 1px solid rgba(212, 240, 52, 0.2);
+      background: rgba(11, 13, 17, 0.85);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .stat-label {
+      font-size: 0.58rem;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .stat-val {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .modal-daemons {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-top: 1px solid rgba(212, 240, 52, 0.16);
+      border-bottom: 1px solid rgba(212, 240, 52, 0.16);
+      padding: 10px 0;
+    }
+
+    .modal-daemon-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.75rem;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .btn-primary {
+      background: var(--neon);
+      color: #0b0d11;
+      border-color: var(--neon);
+      font-weight: 700;
+      padding: 9px 15px;
+    }
+
+    /* Animations */
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    @keyframes pulseText {
+      from { opacity: 1; }
+      to { opacity: 0.55; }
+    }
+
+    @keyframes slotPop {
+      0% { transform: scale(0.85); }
+      60% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes hintPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.05); }
+    }
+
+    @keyframes cellShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    /* Mobile-First & Portrait Optimization */
+    @media (max-width: 860px) {
+      .hud-top,
+      .hud-main {
+        grid-template-columns: 1fr;
+      }
+
+      .hud-card {
+        padding: 8px 10px;
+        gap: 6px;
+      }
+
+      .timer-value {
+        font-size: 1.35rem;
+        min-width: 82px;
+      }
+
+      .panel-body {
+        padding: 10px;
+        gap: 8px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .app {
+        gap: 8px;
+      }
+
+      .toolbar {
+        padding: 7px 8px;
+        gap: 6px;
+      }
+
+      .controls {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .btn {
+        font-size: 0.66rem;
+        padding: 6px 8px;
+        min-height: 32px;
+      }
+
+      .diff-btn {
+        padding: 6px 7px;
+      }
+
+      .buffer-slots {
+        gap: 4px;
+      }
+
+      .buffer-slot {
+        font-size: 0.76rem;
+        max-height: 34px;
+      }
+
+      .matrix-wrapper {
+        padding: 6px;
+      }
+
+      .matrix-grid {
+        gap: 5px;
+      }
+
+      .seq-card {
+        padding: 7px 9px;
+        gap: 5px;
+      }
+
+      .seq-code {
+        width: 32px;
+        height: 26px;
+        font-size: 0.76rem;
+      }
+
+      .modal-stats {
+        grid-template-columns: 1fr 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Toolbar + Dedication -->
+    <header class="toolbar">
+      <div class="brand-col">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>BREACH PROTOCOL</span>
+        </div>
+        <div class="dedication-tag">
+          ENLACE DEDICADO PARA <strong id="dedication-header">[NOMBRE DEL COMPAÑERO]</strong>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="diff-group" role="group" aria-label="Dificultad">
+          <button class="btn diff-btn" data-size="4">4×4</button>
+          <button class="btn diff-btn active" data-size="5">5×5</button>
+          <button class="btn diff-btn" data-size="6">6×6</button>
+        </div>
+        <button class="btn btn-hint" id="btn-hint">Pista</button>
+        <button class="btn" id="btn-reset">Nuevo</button>
+        <button class="btn" id="btn-sound" aria-pressed="false">Sonido</button>
+        <button class="btn btn-install" id="btn-install">Instalar</button>
+      </div>
+    </header>
+
+    <!-- Top HUD: Timer + Buffer -->
+    <section class="hud-top">
+      <div class="chamfer-wrap">
+        <div class="chamfer-inner hud-card">
+          <div class="hud-label-row">
+            <span class="hud-label">BREACH TIME REMAINING</span>
+            <span class="hud-meta" id="timer-status">PULSA UN NODO</span>
+          </div>
+          <div class="timer-row">
+            <div class="timer-value" id="timer-display">60.00</div>
+            <div class="progress-track">
+              <div class="progress-fill" id="timer-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chamfer-wrap">
+        <div class="chamfer-inner hud-card">
+          <div class="hud-label-row">
+            <span class="hud-label">BUFFER</span>
+            <span class="hud-meta"><span id="buffer-count">0</span> / 8</span>
+          </div>
+          <div class="buffer-slots" id="buffer-slots"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Panels -->
+    <main class="hud-main">
+      <!-- Code Matrix -->
+      <div class="chamfer-wrap">
+        <section class="chamfer-inner panel">
+          <div class="panel-header">
+            <span>CODE MATRIX</span>
+            <span class="panel-header-tag" id="matrix-mode-tag">FILA 1</span>
+          </div>
+          <div class="panel-body">
+            <div class="matrix-stage">
+              <div class="matrix-wrapper" id="matrix-wrapper">
+                <div class="active-band" id="active-band"></div>
+                <svg class="path-svg" id="path-svg" aria-hidden="true"></svg>
+                <div class="matrix-grid" id="matrix-grid" role="grid"></div>
+              </div>
+            </div>
+            <div class="matrix-footer">
+              <span class="turn-indicator" id="turn-instruction">TURNO 1: FILA SUPERIOR (F1)</span>
+              <span id="grid-size-label">5×5 HEX</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sequence Required to Upload -->
+      <div class="chamfer-wrap">
+        <section class="chamfer-inner panel">
+          <div class="panel-header">
+            <span>SEQUENCE REQUIRED TO UPLOAD</span>
+            <span class="panel-header-tag" id="upload-counter">0 / 3</span>
+          </div>
+          <div class="panel-body">
+            <div class="sequences-list" id="sequences-list"></div>
+            <div class="terminal-log">
+              <div class="log-line" id="log-line">&gt; BIENVENIDO. TOCA UN NODO EN LA FILA 1 PARA INICIAR EL BREACH.</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- End Result Modal -->
+  <div class="modal-backdrop" id="result-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="chamfer-wrap modal-wrap">
+      <div class="chamfer-inner modal-card">
+        <div class="modal-banner" id="modal-banner">
+          <span id="modal-title">BREACH COMPLETADO</span>
+          <span id="modal-code">SYS::OK</span>
+        </div>
+
+        <div class="modal-dedication" id="modal-dedication"></div>
+
+        <div class="modal-stats">
+          <div class="stat-box">
+            <span class="stat-label">Secuencias</span>
+            <span class="stat-val" id="stat-sequences">3 / 3</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Tiempo Restante</span>
+            <span class="stat-val" id="stat-time">42.15 s</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Buffer</span>
+            <span class="stat-val" id="stat-buffer">7 / 8</span>
+          </div>
+        </div>
+
+        <div class="modal-daemons" id="modal-daemons"></div>
+
+        <div class="modal-actions">
+          <button class="btn" id="btn-inspect">Ver Matriz</button>
+          <button class="btn btn-primary" id="btn-play-again">Volver a Jugar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Personaliza aquí el nombre del compañero (o usa ?para=Nombre en la URL)
+      const DEDICATED_TO = '[NOMBRE DEL COMPAÑERO]';
+      const urlName = new URLSearchParams(window.location.search).get('para');
+      const PLAYER_NAME = (urlName && urlName.trim()) ? urlName.trim() : DEDICATED_TO;
+
+      const HEX_POOL = ['1C', '55', 'BD', 'E9', '7A'];
+      const BUFFER_SIZE = 8;
+      const TOTAL_TIME = 60.0;
+
+      const DAEMON_CATALOG = [
+        { name: 'DATAMINE_V1', desc: 'Extrae eurodólares del subnodo' },
+        { name: 'ICEPICK', desc: 'Reduce el coste de RAM (-1)' },
+        { name: 'OPTICS_JAMMER', desc: 'Ciega sensores ópticos enemigos' },
+        { name: 'CAMERA_SHUTDOWN', desc: 'Desactiva cámaras de seguridad' },
+        { name: 'MASS_VULNERABILITY', desc: 'Reduce resistencias del objetivo' },
+        { name: 'TURRET_SHUTDOWN', desc: 'Apaga torretas automatizadas' },
+        { name: 'WEAPONS_GLITCH', desc: 'Encasquilla armas inteligentes' },
+        { name: 'DATAMINE_V3', desc: 'Extrae componentes épicos' }
+      ];
+
+      // --- Web Audio API Synthesizer ---
+      class CyberAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        ensureCtx() {
+          if (this.muted) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        playClick() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1150, now);
+          osc.frequency.exponentialRampToValueAtTime(420, now + 0.045);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.055);
+        }
+
+        playUpload() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          [660, 880, 1320].forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'square';
+            const t = now + idx * 0.055;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.05, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.13);
+          });
+        }
+
+        playError() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(210, now);
+          osc.frequency.linearRampToValueAtTime(125, now + 0.12);
+          gain.gain.setValueAtTime(0.07, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        }
+
+        playHint() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(980, now);
+          osc.frequency.exponentialRampToValueAtTime(1480, now + 0.1);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+
+        playVictory() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const t = now + i * 0.07;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.09, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.3);
+          });
+        }
+
+        playFail() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          [300, 220, 150].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sawtooth';
+            const t = now + i * 0.09;
+            osc.frequency.setValueAtTime(freq, t);
+            gain.gain.setValueAtTime(0.06, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.19);
+          });
+        }
+      }
+
+      const audio = new CyberAudio();
+
+      // --- State ---
+      const state = {
+        gridSize: 5,
+        matrix: [],
+        sequences: [],
+        solutionPath: [],
+        buffer: [],
+        selectedPath: [],
+        usedSet: new Set(),
+        activeType: 'row',
+        activeIndex: 0,
+        timeRemaining: TOTAL_TIME,
+        timerRunning: false,
+        rafId: null,
+        lastFrameTime: 0,
+        gameOver: false,
+        resolving: false,
+        hintCell: null
+      };
+
+      const dom = {
+        dedicationHeader: document.getElementById('dedication-header'),
+        diffBtns: document.querySelectorAll('.diff-btn'),
+        btnHint: document.getElementById('btn-hint'),
+        btnReset: document.getElementById('btn-reset'),
+        btnSound: document.getElementById('btn-sound'),
+        btnInstall: document.getElementById('btn-install'),
+        timerDisplay: document.getElementById('timer-display'),
+        timerStatus: document.getElementById('timer-status'),
+        timerBar: document.getElementById('timer-bar'),
+        bufferCount: document.getElementById('buffer-count'),
+        bufferSlots: document.getElementById('buffer-slots'),
+        matrixWrapper: document.getElementById('matrix-wrapper'),
+        matrixGrid: document.getElementById('matrix-grid'),
+        activeBand: document.getElementById('active-band'),
+        pathSvg: document.getElementById('path-svg'),
+        matrixModeTag: document.getElementById('matrix-mode-tag'),
+        turnInstruction: document.getElementById('turn-instruction'),
+        gridSizeLabel: document.getElementById('grid-size-label'),
+        sequencesList: document.getElementById('sequences-list'),
+        uploadCounter: document.getElementById('upload-counter'),
+        logLine: document.getElementById('log-line'),
+        modal: document.getElementById('result-modal'),
+        modalBanner: document.getElementById('modal-banner'),
+        modalTitle: document.getElementById('modal-title'),
+        modalCode: document.getElementById('modal-code'),
+        modalDedication: document.getElementById('modal-dedication'),
+        statSequences: document.getElementById('stat-sequences'),
+        statTime: document.getElementById('stat-time'),
+        statBuffer: document.getElementById('stat-buffer'),
+        modalDaemons: document.getElementById('modal-daemons'),
+        btnInspect: document.getElementById('btn-inspect'),
+        btnPlayAgain: document.getElementById('btn-play-again')
+      };
+
+      dom.dedicationHeader.textContent = PLAYER_NAME;
+
+      // --- Helpers ---
+      const randInt = (max) => Math.floor(Math.random() * max);
+      const randomHex = () => HEX_POOL[randInt(HEX_POOL.length)];
+      const cellKey = (r, c) => `${r},${c}`;
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = randInt(i + 1);
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function isSubarray(haystack, needle) {
+        if (needle.length > haystack.length) return false;
+        for (let i = 0; i <= haystack.length - needle.length; i++) {
+          let match = true;
+          for (let j = 0; j < needle.length; j++) {
+            if (haystack[i + j] !== needle[j]) {
+              match = false;
+              break;
+            }
+          }
+          if (match) return true;
+        }
+        return false;
+      }
+
+      function longestSuffixPrefix(buffer, seq) {
+        const maxLen = Math.min(buffer.length, seq.length - 1);
+        for (let len = maxLen; len >= 1; len--) {
+          let ok = true;
+          for (let i = 0; i < len; i++) {
+            if (buffer[buffer.length - len + i] !== seq[i]) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) return len;
+        }
+        return 0;
+      }
+
+      // --- Guaranteed-Solvable Puzzle Generator ---
+      function generateValidPath(N, length) {
+        for (let attempt = 0; attempt < 80; attempt++) {
+          const path = [];
+          const used = new Set();
+          let r = 0;
+          let c = randInt(N);
+          path.push([r, c]);
+          used.add(cellKey(r, c));
+          let nextIsRow = false;
+
+          let stuck = false;
+          while (path.length < length) {
+            const candidates = [];
+            if (nextIsRow) {
+              for (let nc = 0; nc < N; nc++) {
+                if (!used.has(cellKey(r, nc))) candidates.push([r, nc]);
+              }
+            } else {
+              for (let nr = 0; nr < N; nr++) {
+                if (!used.has(cellKey(nr, c))) candidates.push([nr, c]);
+              }
+            }
+            if (candidates.length === 0) {
+              stuck = true;
+              break;
+            }
+            const [nr, nc] = candidates[randInt(candidates.length)];
+            r = nr;
+            c = nc;
+            path.push([r, c]);
+            used.add(cellKey(r, c));
+            nextIsRow = !nextIsRow;
+          }
+          if (!stuck) return path;
+        }
+        return null;
+      }
+
+      function buildSolvablePuzzle(N) {
+        let templates;
+        if (N === 4) {
+          templates = [
+            [[0, 2], [2, 4], [4, 7]],
+            [[1, 3], [3, 5], [5, 8]],
+            [[0, 2], [1, 3], [4, 7]]
+          ];
+        } else if (N === 5) {
+          templates = [
+            [[0, 2], [2, 5], [5, 8]],
+            [[0, 2], [1, 4], [4, 7]],
+            [[0, 2], [2, 5], [4, 7]],
+            [[1, 3], [3, 6], [5, 8]]
+          ];
+        } else {
+          templates = [
+            [[0, 2], [2, 5], [4, 8]],
+            [[0, 2], [1, 4], [4, 8]],
+            [[0, 2], [2, 5], [3, 7]]
+          ];
+        }
+
+        const tpl = templates[randInt(templates.length)];
+        const pathLen = Math.max(...tpl.map(([, end]) => end));
+        const path = generateValidPath(N, pathLen);
+
+        let pathCodes = [];
+        let seqArrays = [];
+
+        for (let tries = 0; tries < 60; tries++) {
+          pathCodes = Array.from({ length: pathLen }, () => randomHex());
+          seqArrays = tpl.map(([start, end]) => pathCodes.slice(start, end));
+          const keys = seqArrays.map(s => s.join('-'));
+          if (new Set(keys).size === 3 && seqArrays.every(s => new Set(s).size >= 2)) break;
+        }
+
+        const matrix = Array.from({ length: N }, () =>
+          Array.from({ length: N }, () => randomHex())
+        );
+        path.forEach(([r, c], idx) => {
+          matrix[r][c] = pathCodes[idx];
+        });
+
+        const daemons = shuffle(DAEMON_CATALOG).slice(0, 3);
+        const sequences = seqArrays.map((codes, i) => ({
+          name: daemons[i].name,
+          desc: daemons[i].desc,
+          codes,
+          status: 'pending',
+          matchedPrefix: 0
+        }));
+
+        return { matrix, sequences, solutionPath: path };
+      }
+
+      // --- Dynamic Hint Solver ---
+      function findBestNextMove() {
+        if (state.gameOver || state.resolving) return null;
+        if (state.selectedPath.length === 0 && state.solutionPath.length > 0) {
+          return state.solutionPath[0];
+        }
+
+        const N = state.gridSize;
+        const remSlots = BUFFER_SIZE - state.buffer.length;
+        if (remSlots <= 0) return null;
+
+        const incompleteIdxs = [];
+        state.sequences.forEach((s, idx) => {
+          if (s.status !== 'uploaded') incompleteIdxs.push(idx);
+        });
+        if (incompleteIdxs.length === 0) return null;
+
+        const subsetsByPriority = [];
+        if (incompleteIdxs.length === 3) {
+          subsetsByPriority.push([0, 1, 2], [0, 1], [0, 2], [1, 2], [0], [1], [2]);
+        } else if (incompleteIdxs.length === 2) {
+          subsetsByPriority.push([incompleteIdxs[0], incompleteIdxs[1]], [incompleteIdxs[0]], [incompleteIdxs[1]]);
+        } else {
+          subsetsByPriority.push([incompleteIdxs[0]]);
+        }
+
+        const baseUsed = new Set(state.usedSet);
+        const baseBuf = state.buffer.slice();
+
+        for (const targetSubset of subsetsByPriority) {
+          for (let maxDepth = 1; maxDepth <= remSlots; maxDepth++) {
+            let nodesVisited = 0;
+            const NODE_LIMIT = 90000;
+
+            function dfs(depth, activeType, activeIdx, buf, used) {
+              if (++nodesVisited > NODE_LIMIT) return null;
+
+              let allDone = true;
+              let minExtraNeeded = 0;
+              for (const seqIdx of targetSubset) {
+                const seq = state.sequences[seqIdx].codes;
+                if (!isSubarray(buf, seq)) {
+                  allDone = false;
+                  const pref = longestSuffixPrefix(buf, seq);
+                  minExtraNeeded = Math.max(minExtraNeeded, seq.length - pref);
+                }
+              }
+
+              if (allDone) return [];
+              const remDepth = maxDepth - depth;
+              if (minExtraNeeded > remDepth || remDepth <= 0) return null;
+
+              const moves = [];
+              if (activeType === 'row') {
+                for (let c = 0; c < N; c++) {
+                  if (!used.has(cellKey(activeIdx, c))) moves.push([activeIdx, c]);
+                }
+              } else {
+                for (let r = 0; r < N; r++) {
+                  if (!used.has(cellKey(r, activeIdx))) moves.push([r, activeIdx]);
+                }
+              }
+
+              moves.sort((a, b) => {
+                const codeA = state.matrix[a[0]][a[1]];
+                const codeB = state.matrix[b[0]][b[1]];
+                let scoreA = 0, scoreB = 0;
+                for (const seqIdx of targetSubset) {
+                  const seq = state.sequences[seqIdx].codes;
+                  if (!isSubarray(buf, seq)) {
+                    const pref = longestSuffixPrefix(buf, seq);
+                    if (seq[pref] === codeA) scoreA += 2;
+                    if (seq[0] === codeA) scoreA += 1;
+                    if (seq[pref] === codeB) scoreB += 2;
+                    if (seq[0] === codeB) scoreB += 1;
+                  }
+                }
+                return scoreB - scoreA;
+              });
+
+              for (const [nr, nc] of moves) {
+                const k = cellKey(nr, nc);
+                used.add(k);
+                buf.push(state.matrix[nr][nc]);
+
+                const nextType = activeType === 'row' ? 'col' : 'row';
+                const nextIdx = activeType === 'row' ? nc : nr;
+                const res = dfs(depth + 1, nextType, nextIdx, buf, used);
+
+                buf.pop();
+                used.delete(k);
+
+                if (res !== null) return [[nr, nc], ...res];
+              }
+              return null;
+            }
+
+            const found = dfs(0, state.activeType, state.activeIndex, baseBuf.slice(), new Set(baseUsed));
+            if (found && found.length > 0) return found[0];
+          }
+        }
+        return null;
+      }
+
+      // --- Sequence Evaluation ---
+      function evaluateSequences() {
+        const rem = BUFFER_SIZE - state.buffer.length;
+        let newlyUploaded = 0;
+
+        state.sequences.forEach(seq => {
+          const prevStatus = seq.status;
+          if (prevStatus === 'uploaded' || isSubarray(state.buffer, seq.codes)) {
+            seq.status = 'uploaded';
+            seq.matchedPrefix = seq.codes.length;
+            if (prevStatus !== 'uploaded') newlyUploaded++;
+            return;
+          }
+
+          const prefix = longestSuffixPrefix(state.buffer, seq.codes);
+          seq.matchedPrefix = prefix;
+          const needed = seq.codes.length - prefix;
+
+          if (rem < needed) {
+            seq.status = 'failed';
+          } else if (prefix > 0) {
+            seq.status = 'matching';
+          } else {
+            seq.status = 'pending';
+          }
+        });
+
+        return newlyUploaded;
+      }
+
+      function hasAnyValidMove() {
+        const N = state.gridSize;
+        if (state.activeType === 'row') {
+          for (let c = 0; c < N; c++) {
+            if (!state.usedSet.has(cellKey(state.activeIndex, c))) return true;
+          }
+        } else {
+          for (let r = 0; r < N; r++) {
+            if (!state.usedSet.has(cellKey(r, state.activeIndex))) return true;
+          }
+        }
+        return false;
+      }
+
+      // --- Timer ---
+      function startTimer() {
+        if (state.timerRunning || state.gameOver) return;
+        state.timerRunning = true;
+        state.lastFrameTime = performance.now();
+        dom.timerStatus.textContent = 'EN CURSO';
+        dom.timerStatus.style.color = 'var(--neon)';
+
+        const tick = (now) => {
+          if (!state.timerRunning || state.gameOver) return;
+          const dt = (now - state.lastFrameTime) / 1000;
+          state.lastFrameTime = now;
+          state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+          renderTimer();
+
+          if (state.timeRemaining <= 0) {
+            finishGame('timeout');
+            return;
+          }
+          state.rafId = requestAnimationFrame(tick);
+        };
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function stopTimer() {
+        state.timerRunning = false;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = null;
+        }
+      }
+
+      function renderTimer() {
+        const t = state.timeRemaining;
+        dom.timerDisplay.textContent = t.toFixed(2);
+        const pct = Math.max(0, Math.min(100, (t / TOTAL_TIME) * 100));
+        dom.timerBar.style.width = `${pct}%`;
+
+        dom.timerDisplay.classList.remove('warning', 'critical');
+        dom.timerBar.classList.remove('warning', 'critical');
+        if (t <= 10) {
+          dom.timerDisplay.classList.add('critical');
+          dom.timerBar.classList.add('critical');
+        } else if (t <= 22) {
+          dom.timerDisplay.classList.add('warning');
+          dom.timerBar.classList.add('warning');
+        }
+      }
+
+      // --- Responsive Cell Size for Mobile-First Touch ---
+      function computeCellSize(N) {
+        const vw = Math.min(window.innerWidth, 460);
+        const gap = window.innerWidth <= 520 ? 5 : 6;
+        const horizontalPadding = window.innerWidth <= 520 ? 58 : 96;
+        const available = vw - horizontalPadding - gap * (N - 1);
+        const computed = Math.floor(available / N);
+        const minSize = N === 6 ? 42 : 48;
+        const maxSize = N === 4 ? 66 : N === 5 ? 58 : 50;
+        return Math.max(minSize, Math.min(maxSize, computed));
+      }
+
+      // --- Rendering ---
+      function renderBuffer() {
+        dom.bufferCount.textContent = state.buffer.length;
+        dom.bufferSlots.innerHTML = '';
+
+        for (let i = 0; i < BUFFER_SIZE; i++) {
+          const slot = document.createElement('div');
+          slot.className = 'buffer-slot';
+          if (i < state.buffer.length) {
+            slot.classList.add('filled');
+            slot.textContent = state.buffer[i];
+          } else if (i === state.buffer.length && !state.gameOver) {
+            slot.classList.add('next-slot');
+          }
+          dom.bufferSlots.appendChild(slot);
+        }
+      }
+
+      function updateBufferPreview(previewCode) {
+        const slots = dom.bufferSlots.children;
+        const idx = state.buffer.length;
+        if (idx >= BUFFER_SIZE || !slots[idx]) return;
+        const slot = slots[idx];
+        if (previewCode && !state.gameOver) {
+          slot.classList.add('preview');
+          slot.textContent = previewCode;
+        } else {
+          slot.classList.remove('preview');
+          slot.textContent = '';
+        }
+      }
+
+      function renderMatrix() {
+        const N = state.gridSize;
+        const sizePx = computeCellSize(N);
+        dom.matrixGrid.style.setProperty('--cell-size', `${sizePx}px`);
+        dom.matrixGrid.style.gridTemplateColumns = `repeat(${N}, auto)`;
+        dom.gridSizeLabel.textContent = `${N}×${N} HEX`;
+
+        dom.matrixGrid.innerHTML = '';
+        const lastUsed = state.selectedPath.length > 0
+          ? state.selectedPath[state.selectedPath.length - 1]
+          : null;
+
+        for (let r = 0; r < N; r++) {
+          for (let c = 0; c < N; c++) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'matrix-cell';
+            btn.dataset.r = r;
+            btn.dataset.c = c;
+            btn.textContent = state.matrix[r][c];
+
+            const k = cellKey(r, c);
+            const isUsed = state.usedSet.has(k);
+            const isActiveLine = state.activeType === 'row' ? r === state.activeIndex : c === state.activeIndex;
+            const canSelect = !state.gameOver && !state.resolving && !isUsed && isActiveLine;
+
+            if (isUsed) {
+              btn.classList.add('used');
+              const stepIdx = state.selectedPath.findIndex(([pr, pc]) => pr === r && pc === c);
+              if (stepIdx !== -1) {
+                const badge = document.createElement('span');
+                badge.className = 'step-badge';
+                badge.textContent = stepIdx + 1;
+                btn.appendChild(badge);
+              }
+              if (lastUsed && lastUsed[0] === r && lastUsed[1] === c) {
+                btn.classList.add('last-used');
+              }
+            } else if (canSelect) {
+              btn.classList.add('selectable');
+            } else {
+              btn.classList.add('disabled-turn');
+            }
+
+            if (state.hintCell && state.hintCell[0] === r && state.hintCell[1] === c) {
+              btn.classList.add('hint-target');
+            }
+
+            btn.addEventListener('click', () => handleCellClick(r, c, btn));
+            btn.addEventListener('mouseenter', () => {
+              if (canSelect) updateBufferPreview(state.matrix[r][c]);
+            });
+            btn.addEventListener('mouseleave', () => {
+              if (canSelect) updateBufferPreview(null);
+            });
+
+            dom.matrixGrid.appendChild(btn);
+          }
+        }
+
+        if (state.gameOver) {
+          dom.matrixModeTag.textContent = 'FINALIZADO';
+          dom.turnInstruction.textContent = 'BREACH PROTOCOL CERRADO';
+        } else {
+          const turnNum = state.selectedPath.length + 1;
+          const lineNum = state.activeIndex + 1;
+          if (state.activeType === 'row') {
+            dom.matrixModeTag.textContent = `FILA ${lineNum}`;
+            dom.turnInstruction.textContent = turnNum === 1
+              ? 'TURNO 1: PULSA EN FILA SUPERIOR (F1)'
+              : `TURNO ${turnNum}: ELIGE EN FILA ${lineNum}`;
+          } else {
+            dom.matrixModeTag.textContent = `COL ${lineNum}`;
+            dom.turnInstruction.textContent = `TURNO ${turnNum}: ELIGE EN COLUMNA ${lineNum}`;
+          }
+        }
+
+        requestAnimationFrame(() => {
+          positionActiveBand();
+          drawPathSvg();
+        });
+      }
+
+      function positionActiveBand() {
+        if (state.gameOver) {
+          dom.activeBand.style.opacity = '0';
+          return;
+        }
+        const wrapRect = dom.matrixWrapper.getBoundingClientRect();
+        const N = state.gridSize;
+
+        let firstEl, lastEl;
+        if (state.activeType === 'row') {
+          firstEl = dom.matrixGrid.querySelector(`[data-r="${state.activeIndex}"][data-c="0"]`);
+          lastEl = dom.matrixGrid.querySelector(`[data-r="${state.activeIndex}"][data-c="${N - 1}"]`);
+        } else {
+          firstEl = dom.matrixGrid.querySelector(`[data-r="0"][data-c="${state.activeIndex}"]`);
+          lastEl = dom.matrixGrid.querySelector(`[data-r="${N - 1}"][data-c="${state.activeIndex}"]`);
+        }
+
+        if (!firstEl || !lastEl) return;
+        const r1 = firstEl.getBoundingClientRect();
+        const r2 = lastEl.getBoundingClientRect();
+        const pad = 3;
+
+        dom.activeBand.style.opacity = '1';
+        dom.activeBand.style.left = `${r1.left - wrapRect.left - pad}px`;
+        dom.activeBand.style.top = `${r1.top - wrapRect.top - pad}px`;
+        dom.activeBand.style.width = `${r2.right - r1.left + pad * 2}px`;
+        dom.activeBand.style.height = `${r2.bottom - r1.top + pad * 2}px`;
+      }
+
+      function drawPathSvg() {
+        const svg = dom.pathSvg;
+        svg.innerHTML = '';
+        if (state.selectedPath.length < 2) return;
+
+        const wrapRect = dom.matrixWrapper.getBoundingClientRect();
+        const ns = 'http://www.w3.org/2000/svg';
+
+        const defs = document.createElementNS(ns, 'defs');
+        const mask = document.createElementNS(ns, 'mask');
+        mask.setAttribute('id', 'path-cell-mask');
+
+        const fullRect = document.createElementNS(ns, 'rect');
+        fullRect.setAttribute('x', '0');
+        fullRect.setAttribute('y', '0');
+        fullRect.setAttribute('width', wrapRect.width);
+        fullRect.setAttribute('height', wrapRect.height);
+        fullRect.setAttribute('fill', 'white');
+        mask.appendChild(fullRect);
+
+        const points = [];
+        for (const [r, c] of state.selectedPath) {
+          const el = dom.matrixGrid.querySelector(`[data-r="${r}"][data-c="${c}"]`);
+          if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          const left = rect.left - wrapRect.left;
+          const top = rect.top - wrapRect.top;
+          points.push(`${(left + rect.width / 2).toFixed(1)},${(top + rect.height / 2).toFixed(1)}`);
+
+          const hole = document.createElementNS(ns, 'rect');
+          hole.setAttribute('x', (left + 2).toFixed(1));
+          hole.setAttribute('y', (top + 2).toFixed(1));
+          hole.setAttribute('width', Math.max(0, rect.width - 4).toFixed(1));
+          hole.setAttribute('height', Math.max(0, rect.height - 4).toFixed(1));
+          hole.setAttribute('fill', 'black');
+          mask.appendChild(hole);
+        }
+
+        const allCells = dom.matrixGrid.querySelectorAll('.matrix-cell');
+        allCells.forEach(cell => {
+          if (state.usedSet.has(`${cell.dataset.r},${cell.dataset.c}`)) return;
+          const rect = cell.getBoundingClientRect();
+          const dimHole = document.createElementNS(ns, 'rect');
+          dimHole.setAttribute('x', (rect.left - wrapRect.left + rect.width * 0.22).toFixed(1));
+          dimHole.setAttribute('y', (rect.top - wrapRect.top + rect.height * 0.28).toFixed(1));
+          dimHole.setAttribute('width', (rect.width * 0.56).toFixed(1));
+          dimHole.setAttribute('height', (rect.height * 0.44).toFixed(1));
+          dimHole.setAttribute('fill', '#333333');
+          mask.appendChild(dimHole);
+        });
+
+        defs.appendChild(mask);
+        svg.appendChild(defs);
+
+        const polyline = document.createElementNS(ns, 'polyline');
+        polyline.setAttribute('points', points.join(' '));
+        polyline.setAttribute('class', 'path-line');
+        polyline.setAttribute('mask', 'url(#path-cell-mask)');
+        svg.appendChild(polyline);
+      }
+
+      function renderSequences() {
+        dom.sequencesList.innerHTML = '';
+        let uploadedCount = 0;
+
+        state.sequences.forEach((seq) => {
+          if (seq.status === 'uploaded') uploadedCount++;
+
+          const card = document.createElement('div');
+          card.className = `seq-card ${seq.status}`;
+
+          const top = document.createElement('div');
+          top.className = 'seq-top';
+
+          const info = document.createElement('div');
+          info.className = 'daemon-info';
+
+          const name = document.createElement('div');
+          name.className = 'daemon-name';
+          name.textContent = seq.name;
+
+          const desc = document.createElement('div');
+          desc.className = 'daemon-desc';
+          desc.textContent = seq.desc;
+
+          info.appendChild(name);
+          info.appendChild(desc);
+
+          const statusBadge = document.createElement('span');
+          statusBadge.className = `seq-status ${seq.status}`;
+          if (seq.status === 'uploaded') statusBadge.textContent = 'UPLOADED';
+          else if (seq.status === 'failed') statusBadge.textContent = 'FAILED';
+          else if (seq.status === 'matching') statusBadge.textContent = `MATCH ${seq.matchedPrefix}/${seq.codes.length}`;
+          else statusBadge.textContent = 'PENDING';
+
+          top.appendChild(info);
+          top.appendChild(statusBadge);
+
+          const codesRow = document.createElement('div');
+          codesRow.className = 'seq-codes';
+
+          seq.codes.forEach((code, idx) => {
+            if (idx > 0) {
+              const arrow = document.createElement('span');
+              arrow.className = 'seq-arrow';
+              arrow.textContent = '›';
+              codesRow.appendChild(arrow);
+            }
+            const chip = document.createElement('div');
+            chip.className = 'seq-code';
+            if (seq.status !== 'uploaded' && seq.status !== 'failed' && idx < seq.matchedPrefix) {
+              chip.classList.add('matched');
+            }
+            chip.textContent = code;
+            codesRow.appendChild(chip);
+          });
+
+          card.appendChild(top);
+          card.appendChild(codesRow);
+          dom.sequencesList.appendChild(card);
+        });
+
+        dom.uploadCounter.textContent = `${uploadedCount} / 3`;
+      }
+
+      const setLog = (msg) => {
+        dom.logLine.textContent = `> ${msg}`;
+      };
+
+      // --- Gameplay Handlers ---
+      function handleCellClick(r, c, btnEl) {
+        if (state.gameOver || state.resolving) return;
+
+        const k = cellKey(r, c);
+        const isUsed = state.usedSet.has(k);
+        const isActiveLine = state.activeType === 'row' ? r === state.activeIndex : c === state.activeIndex;
+
+        if (isUsed || !isActiveLine) {
+          audio.playError();
+          btnEl.classList.remove('shake');
+          void btnEl.offsetWidth;
+          btnEl.classList.add('shake');
+          setLog(isUsed
+            ? 'ERROR: NODO YA CONSUMIDO.'
+            : `MOVIMIENTO INVÁLIDO: PULSA EN ${state.activeType === 'row' ? 'FILA' : 'COLUMNA'} ${state.activeIndex + 1}.`
+          );
+          return;
+        }
+
+        if (!state.timerRunning && state.selectedPath.length === 0) {
+          startTimer();
+        }
+
+        state.hintCell = null;
+        const code = state.matrix[r][c];
+        state.usedSet.add(k);
+        state.selectedPath.push([r, c]);
+        state.buffer.push(code);
+
+        if (state.activeType === 'row') {
+          state.activeType = 'col';
+          state.activeIndex = c;
+        } else {
+          state.activeType = 'row';
+          state.activeIndex = r;
+        }
+
+        const newlyUploaded = evaluateSequences();
+        if (newlyUploaded > 0) {
+          audio.playUpload();
+          setLog(`¡DAEMON CARGADO! +${newlyUploaded} SECUENCIA UPLOADED.`);
+        } else {
+          audio.playClick();
+          setLog(`NODO [${r + 1},${c + 1}] (${code}) → BUFFER.`);
+        }
+
+        renderBuffer();
+        renderSequences();
+        renderMatrix();
+
+        const uploadedCount = state.sequences.filter(s => s.status === 'uploaded').length;
+        const failedCount = state.sequences.filter(s => s.status === 'failed').length;
+
+        if (uploadedCount === 3) {
+          state.resolving = true;
+          stopTimer();
+          setTimeout(() => finishGame('victory'), 350);
+        } else if (state.buffer.length >= BUFFER_SIZE || uploadedCount + failedCount === 3 || !hasAnyValidMove()) {
+          state.resolving = true;
+          stopTimer();
+          setTimeout(() => finishGame(uploadedCount > 0 ? 'partial' : 'failed'), 350);
+        }
+      }
+
+      function finishGame(reason) {
+        stopTimer();
+        state.gameOver = true;
+        state.resolving = false;
+        state.hintCell = null;
+
+        state.sequences.forEach(s => {
+          if (s.status !== 'uploaded') s.status = 'failed';
+        });
+
+        const uploadedCount = state.sequences.filter(s => s.status === 'uploaded').length;
+        renderSequences();
+        renderMatrix();
+        dom.btnHint.disabled = true;
+
+        if (reason === 'timeout') {
+          dom.timerStatus.textContent = 'TIEMPO AGOTADO';
+          dom.timerStatus.style.color = 'var(--red)';
+        } else if (uploadedCount === 3) {
+          dom.timerStatus.textContent = 'COMPLETADO';
+          dom.timerStatus.style.color = 'var(--green)';
+        } else {
+          dom.timerStatus.textContent = 'FINALIZADO';
+          dom.timerStatus.style.color = uploadedCount > 0 ? 'var(--neon)' : 'var(--red)';
+        }
+
+        dom.modalBanner.className = 'modal-banner';
+        dom.modalDedication.innerHTML = '';
+
+        if (uploadedCount === 3) {
+          dom.modalBanner.classList.add('victory');
+          dom.modalTitle.textContent = 'BREACH COMPLETADO';
+          dom.modalCode.textContent = 'ROOT::OK';
+          dom.modalDedication.innerHTML = `Excelente infiltración, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Todo el ICE ha caído y los 3 daemons se han subido sin rastro.`;
+          audio.playVictory();
+          setLog(`BREACH COMPLETADO POR ${PLAYER_NAME}.`);
+        } else if (uploadedCount > 0) {
+          dom.modalBanner.classList.add('partial');
+          dom.modalTitle.textContent = reason === 'timeout' ? 'TIEMPO AGOTADO' : 'BREACH PARCIAL';
+          dom.modalCode.textContent = `${uploadedCount}/3::OK`;
+          dom.modalDedication.innerHTML = `Buena carga parcial, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Has extraído ${uploadedCount} de 3 daemons antes de cerrar el enlace.`;
+          audio.playUpload();
+          setLog(`BREACH PARCIAL (${uploadedCount}/3) PARA ${PLAYER_NAME}.`);
+        } else {
+          dom.modalBanner.classList.add('failed');
+          dom.modalTitle.textContent = 'BREACH FALLIDO';
+          dom.modalCode.textContent = 'ICE::LOCK';
+          dom.modalDedication.innerHTML = `El cortafuegos bloqueó la intrusión, <strong>${escapeHtml(PLAYER_NAME)}</strong>. Reinicia el protocolo e inténtalo de nuevo.`;
+          audio.playFail();
+          setLog('BREACH FALLIDO. CORTAFUEGOS ACTIVO.');
+        }
+
+        dom.statSequences.textContent = `${uploadedCount} / 3`;
+        dom.statTime.textContent = `${state.timeRemaining.toFixed(2)} s`;
+        dom.statBuffer.textContent = `${state.buffer.length} / ${BUFFER_SIZE}`;
+
+        dom.modalDaemons.innerHTML = '';
+        state.sequences.forEach(s => {
+          const row = document.createElement('div');
+          row.className = 'modal-daemon-row';
+          const left = document.createElement('span');
+          left.textContent = s.name;
+          const right = document.createElement('span');
+          const ok = s.status === 'uploaded';
+          right.textContent = ok ? 'UPLOADED' : 'FAILED';
+          right.style.color = ok ? 'var(--green)' : 'var(--red)';
+          right.style.fontWeight = '700';
+          row.appendChild(left);
+          row.appendChild(right);
+          dom.modalDaemons.appendChild(row);
+        });
+
+        dom.modal.classList.add('open');
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, (ch) => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[ch]));
+      }
+
+      // --- Init / Reset ---
+      function initGame(size = state.gridSize) {
+        stopTimer();
+        state.gridSize = size;
+        const puzzle = buildSolvablePuzzle(size);
+
+        state.matrix = puzzle.matrix;
+        state.sequences = puzzle.sequences;
+        state.solutionPath = puzzle.solutionPath;
+        state.buffer = [];
+        state.selectedPath = [];
+        state.usedSet = new Set();
+        state.activeType = 'row';
+        state.activeIndex = 0;
+        state.timeRemaining = TOTAL_TIME;
+        state.timerRunning = false;
+        state.gameOver = false;
+        state.resolving = false;
+        state.hintCell = null;
+
+        dom.btnHint.disabled = false;
+        dom.modal.classList.remove('open');
+        dom.timerStatus.textContent = 'PULSA UN NODO';
+        dom.timerStatus.style.color = 'var(--muted)';
+
+        setLog(`CONEXIÓN LISTA PARA ${PLAYER_NAME}. PULSA UN NODO EN FILA 1.`);
+        renderTimer();
+        renderBuffer();
+        renderSequences();
+        renderMatrix();
+      }
+
+      // --- Controls ---
+      dom.diffBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const size = Number(btn.dataset.size);
+          dom.diffBtns.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          audio.playClick();
+          initGame(size);
+        });
+      });
+
+      dom.btnReset.addEventListener('click', () => {
+        audio.playClick();
+        initGame(state.gridSize);
+      });
+
+      dom.btnPlayAgain.addEventListener('click', () => {
+        audio.playClick();
+        initGame(state.gridSize);
+      });
+
+      dom.btnInspect.addEventListener('click', () => {
+        audio.playClick();
+        dom.modal.classList.remove('open');
+      });
+
+      dom.btnHint.addEventListener('click', () => {
+        if (state.gameOver || state.resolving) return;
+        const nextMove = findBestNextMove();
+        if (nextMove) {
+          state.hintCell = nextMove;
+          audio.playHint();
+          const [r, c] = nextMove;
+          setLog(`PISTA: PULSA [FILA ${r + 1}, COL ${c + 1}] (${state.matrix[r][c]}).`);
+          renderMatrix();
+        } else {
+          audio.playError();
+          setLog('PISTA: SIN RUTA VIABLE PARA MÁS SECUENCIAS.');
+        }
+      });
+
+      dom.btnSound.addEventListener('click', () => {
+        audio.muted = !audio.muted;
+        dom.btnSound.textContent = audio.muted ? 'Mute' : 'Sonido';
+        dom.btnSound.classList.toggle('btn-muted', audio.muted);
+        dom.btnSound.setAttribute('aria-pressed', String(audio.muted));
+        if (!audio.muted) audio.playClick();
+      });
+
+      // --- PWA: Service Worker & Install Prompt ---
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        });
+      }
+
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        dom.btnInstall.classList.add('visible');
+      });
+
+      dom.btnInstall.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        dom.btnInstall.classList.remove('visible');
+      });
+
+      // Generate PNG Apple Touch Icon dynamically for iOS home screen
+      function generateAppleTouchIcon() {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 180;
+          canvas.height = 180;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#0b0d11';
+          ctx.fillRect(0, 0, 180, 180);
+          ctx.strokeStyle = '#d4f034';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(14, 14, 152, 152);
+          ctx.fillStyle = '#d4f034';
+          ctx.font = 'bold 64px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('1C', 90, 94);
+          document.getElementById('apple-touch-icon').href = canvas.toDataURL('image/png');
+        } catch (_) {}
+      }
+      generateAppleTouchIcon();
+
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => {
+          positionActiveBand();
+          drawPathSvg();
+        }).observe(dom.matrixWrapper);
+      }
+
+      window.addEventListener('resize', () => renderMatrix());
+
+      initGame(5);
+    })();
+  </script>
+</body>
+</html>
